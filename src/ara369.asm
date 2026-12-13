@@ -1698,3 +1698,343 @@ cmd_demo:
     call sequência_table
     lea rdi, [str_demo7]
     call puts wrt ..plt
+    movsd xmm0, [tol_1e2]
+    movsd [r_q], xmm0
+    movsd xmm0, [c_1]
+    movsd [r_r], xmm0
+    call riccati_calc
+    lea rdi, [fmt_demo_ric]
+    movsd xmm0, [r_Pprior]
+    movsd xmm1, [r_K]
+    movsd xmm2, [r_Ppost]
+    mov eax, 3
+    call printf wrt ..plt
+    lea rdi, [str_demo8]
+    call puts wrt ..plt
+    lea rdi, [str_demo9]
+    call puts wrt ..plt
+    mov qword [sim_n], 60
+    mov qword [sim_seed], 369
+    call run_cv
+    call print_cv_resumo
+    lea rdi, [str_demo10]
+    call puts wrt ..plt
+    mov qword [sim_n], 200
+    mov qword [sim_seed], 42
+    call run_simula1d
+    call print_simula_resumo
+    lea rdi, [str_demo11]
+    call puts wrt ..plt
+    lea rdi, [str_demo12]
+    call puts wrt ..plt
+    lea rdi, [str_demo13]
+    call puts wrt ..plt
+    xor eax, eax
+    pop r12
+    pop rbx
+    pop rbp
+    ret
+
+section .rodata
+c_gx0:      dq 70.0
+c_gxscale:  dq 24.0
+c_gy0:      dq 400.0
+c_gyscale:  dq 7.291666666666667
+svg_1: db `<svg xmlns="http://www.w3.org/2000/svg" width="820" height="460" viewBox="0 0 820 460" role="img" aria-label="Rastreio Kalman CV: verdade, medidas, filtrado e suavizado">`, 0
+svg_2: db `<rect x="0" y="0" width="820" height="460" fill="#04140a"/>`, 0
+svg_3: db `<text x="70" y="30" font-family="monospace" font-size="17" fill="#8aff80">ARA 369 — rastreio velocidade constante (60 passos, dt=0,5)</text>`, 0
+svg_4: db `<text x="70" y="430" font-family="monospace" font-size="12" fill="#5da864">tempo (s) — grade do osciloscópio: 10 x 10 divisões</text>`, 0
+svg_5: db `<text x="14" y="60" font-family="monospace" font-size="12" fill="#5da864">posição</text>`, 0
+fmt_svg_vline: db `<line x1="%ld" y1="50" x2="%ld" y2="400" stroke="#14401f" stroke-width="1"/>`, 10, 0
+fmt_svg_hline: db `<line x1="70" y1="%ld" x2="790" y2="%ld" stroke="#14401f" stroke-width="1"/>`, 10, 0
+svg_moldura: db `<rect x="70" y="50" width="720" height="350" fill="none" stroke="#2e7d3b" stroke-width="2"/>`, 0
+fmt_poly_open: db `<polyline fill="none" stroke="%s" stroke-width="%s" %s points="`, 0
+fmt_ponto: db `%.1f,%.1f `, 0
+svg_poly_close: db `"/>`, 0
+fmt_circulo: db `<circle cx="%.1f" cy="%.1f" r="2.4" fill="#c8e6c9" fill-opacity="0.55"/>`, 10, 0
+svg_leg1: db `<line x1="540" y1="66" x2="576" y2="66" stroke="#ffb000" stroke-width="2"/><text x="582" y="70" font-family="monospace" font-size="12" fill="#ffb000">verdade</text>`, 0
+svg_leg2: db `<line x1="540" y1="86" x2="576" y2="86" stroke="#39d353" stroke-width="2.5"/><text x="582" y="90" font-family="monospace" font-size="12" fill="#39d353">filtrado</text>`, 0
+svg_leg3: db `<line x1="540" y1="106" x2="576" y2="106" stroke="#e8ffe8" stroke-width="1.6" stroke-dasharray="5,3"/><text x="582" y="110" font-family="monospace" font-size="12" fill="#e8ffe8">suavizado RTS</text>`, 0
+svg_leg4: db `<circle cx="558" cy="124" r="2.4" fill="#c8e6c9" fill-opacity="0.55"/><text x="582" y="128" font-family="monospace" font-size="12" fill="#c8e6c9">medidas</text>`, 0
+svg_fim: db `</svg>`, 0
+cor_verdade: db "#ffb000", 0
+cor_filtrado: db "#39d353", 0
+cor_suav: db "#e8ffe8", 0
+larg_2: db "2", 0
+larg_25: db "2.5", 0
+larg_16: db "1.6", 0
+dash_nada: db "", 0
+dash_rts: db `stroke-dasharray="5,3"`, 0
+
+section .text
+
+; print_polyline(rdi=vetor de posições, rsi=cor, rdx=largura, rcx=dash)
+print_polyline:
+    push rbp
+    mov rbp, rsp
+    push rbx
+    push r12
+    push r13
+    sub rsp, 8
+    mov r12, rdi               ; vetor
+    mov r13, rcx
+    lea rdi, [fmt_poly_open]
+    ; rsi=cor, rdx=largura já; rcx=dash
+    xor eax, eax
+    call printf wrt ..plt
+    xor ebx, ebx
+.loop:
+    cmp rbx, [sim_n]
+    jae .fim_loop
+    lea rax, [h_t]
+    movsd xmm0, [rax+rbx*8]
+    mulsd xmm0, [c_gxscale]
+    addsd xmm0, [c_gx0]
+    movsd xmm1, [r12+rbx*8]
+    mulsd xmm1, [c_gyscale]
+    movsd xmm2, [c_gy0]
+    subsd xmm2, xmm1
+    movsd xmm1, xmm2
+    lea rdi, [fmt_ponto]
+    mov eax, 2
+    call printf wrt ..plt
+    inc rbx
+    jmp .loop
+.fim_loop:
+    lea rdi, [svg_poly_close]
+    call puts wrt ..plt
+    add rsp, 8
+    pop r13
+    pop r12
+    pop rbx
+    pop rbp
+    ret
+
+cmd_grafico:
+    push rbp
+    mov rbp, rsp
+    push rbx
+    push r12
+    mov qword [sim_n], 60
+    mov qword [sim_seed], 369
+    call run_cv
+    lea rdi, [svg_1]
+    call puts wrt ..plt
+    lea rdi, [svg_2]
+    call puts wrt ..plt
+    lea rdi, [svg_3]
+    call puts wrt ..plt
+    ; grade vertical: x=70..790 passo 72
+    mov ebx, 70
+.vloop:
+    cmp ebx, 790
+    jg .v_fim
+    lea rdi, [fmt_svg_vline]
+    movsxd rsi, ebx
+    movsxd rdx, ebx
+    xor eax, eax
+    call printf wrt ..plt
+    add ebx, 72
+    jmp .vloop
+.v_fim:
+    mov ebx, 50
+.hloop:
+    cmp ebx, 400
+    jg .h_fim
+    lea rdi, [fmt_svg_hline]
+    movsxd rsi, ebx
+    movsxd rdx, ebx
+    xor eax, eax
+    call printf wrt ..plt
+    add ebx, 35
+    jmp .hloop
+.h_fim:
+    lea rdi, [svg_moldura]
+    call puts wrt ..plt
+    ; medidas como pontos
+    xor ebx, ebx
+.cloop:
+    cmp rbx, [sim_n]
+    jae .c_fim
+    lea rax, [h_t]
+    movsd xmm0, [rax+rbx*8]
+    mulsd xmm0, [c_gxscale]
+    addsd xmm0, [c_gx0]
+    lea rax, [h_z]
+    movsd xmm1, [rax+rbx*8]
+    mulsd xmm1, [c_gyscale]
+    movsd xmm2, [c_gy0]
+    subsd xmm2, xmm1
+    movsd xmm1, xmm2
+    lea rdi, [fmt_circulo]
+    mov eax, 2
+    call printf wrt ..plt
+    inc rbx
+    jmp .cloop
+.c_fim:
+    lea rdi, [h_verd]
+    lea rsi, [cor_verdade]
+    lea rdx, [larg_2]
+    lea rcx, [dash_nada]
+    call print_polyline
+    lea rdi, [h_p]
+    lea rsi, [cor_filtrado]
+    lea rdx, [larg_25]
+    lea rcx, [dash_nada]
+    call print_polyline
+    lea rdi, [h_ps]
+    lea rsi, [cor_suav]
+    lea rdx, [larg_16]
+    lea rcx, [dash_rts]
+    call print_polyline
+    lea rdi, [svg_leg1]
+    call puts wrt ..plt
+    lea rdi, [svg_leg2]
+    call puts wrt ..plt
+    lea rdi, [svg_leg3]
+    call puts wrt ..plt
+    lea rdi, [svg_leg4]
+    call puts wrt ..plt
+    lea rdi, [svg_5]
+    call puts wrt ..plt
+    lea rdi, [svg_4]
+    call puts wrt ..plt
+    lea rdi, [svg_fim]
+    call puts wrt ..plt
+    xor eax, eax
+    pop r12
+    pop rbx
+    pop rbp
+    ret
+
+section .rodata
+fmt_json_passo: db `{"x": %.6f, "P": %.6f, "K": %.6f, "inovacao": %.6f, "S": %.6f, "NIS": %.6f, "P_prior": %.6f}`, 10, 0
+fmt_json_ric: db `{"q": %.6f, "r": %.6f, "P_prior": %.10f, "K": %.10f, "P": %.10f}`, 10, 0
+fmt_json_sim: db `{"n": %ld, "seed": %ld, "verdade": 3.0, "x": %.6f, "P": %.6f, "K": %.6f, "rmse_medidas": %.6f, "rmse_filtrado": %.6f, "nis_medio": %.6f, "inovacao_media": %.6f}`, 10, 0
+fmt_json_cv_ini: db `{"n": %ld, "seed": %ld, "dt": 0.5, "velocidade_verdadeira": 1.5, "posicao_final": %.6f, "velocidade_final": %.6f, "rmse_medidas": %.6f, "rmse_filtrado": %.6f, "rmse_suavizado": %.6f, "nis_medio": %.6f, "inovacao_media": %.6f, "K": [%.6f, %.6f], `, 0
+fmt_json_resumo: db `{"projeto": "ARA 369", "slogan": "O estado, estimado", "linguagem": "Assembly x86-64 (NASM)", "riccati_q001_r1": {"P_prior": %.10f, "K": %.10f, "P": %.10f}, "cv": {"n": 60, "seed": 369, "rmse_medidas": %.6f, "rmse_filtrado": %.6f, "rmse_suavizado": %.6f, "nis_medio": %.6f, "velocidade_final": %.6f}, "simula": {"n": 200, "seed": 42, "x": %.6f, "rmse_medidas": %.6f, "rmse_filtrado": %.6f, "nis_medio": %.6f}}`, 10, 0
+str_json_t: db `"t": `, 0
+str_json_verd: db `, "verdade": `, 0
+str_json_z: db `, "medidas": `, 0
+str_json_p: db `, "filtrado": `, 0
+str_json_ps: db `, "suavizado": `, 0
+str_json_fim: db `}`, 0
+fmt_json_num: db `%.6f`, 0
+str_virgula: db `, `, 0
+str_abre: db `[`, 0
+str_fecha: db `]`, 0
+
+section .text
+
+; print_json_series(rdi=vetor): [v, v, ...] com sim_n elementos
+print_json_series:
+    push rbp
+    mov rbp, rsp
+    push rbx
+    push r12
+    mov r12, rdi
+    lea rdi, [str_abre]
+    xor eax, eax
+    call printf wrt ..plt
+    xor ebx, ebx
+.loop:
+    cmp rbx, [sim_n]
+    jae .fim_loop
+    test rbx, rbx
+    jz .sem_virgula
+    lea rdi, [str_virgula]
+    xor eax, eax
+    call printf wrt ..plt
+.sem_virgula:
+    lea rdi, [fmt_json_num]
+    movsd xmm0, [r12+rbx*8]
+    mov eax, 1
+    call printf wrt ..plt
+    inc rbx
+    jmp .loop
+.fim_loop:
+    lea rdi, [str_fecha]
+    xor eax, eax
+    call printf wrt ..plt
+    pop r12
+    pop rbx
+    pop rbp
+    ret
+
+; n/seed opcionais do json (índices 3,4); padrões em rdi/rsi
+ler_json_n_seed:
+    push rbp
+    mov rbp, rsp
+    push rbx
+    push r12
+    mov rbx, rdi
+    mov r12, rsi
+    cmp qword [g_argc], 4
+    jb .padrao
+    mov edi, 3
+    call arg_long
+    cmp qword [parse_ok], 0
+    je .erro
+    mov rbx, rax
+    cmp qword [g_argc], 5
+    jb .padrao
+    mov edi, 4
+    call arg_long
+    cmp qword [parse_ok], 0
+    je .erro
+    mov r12, rax
+.padrao:
+    cmp rbx, 2
+    jl .erro
+    cmp rbx, MAXN
+    jg .erro
+    mov [sim_n], rbx
+    mov [sim_seed], r12
+    xor eax, eax
+    jmp .fim
+.erro:
+    call erro_param
+.fim:
+    pop r12
+    pop rbx
+    pop rbp
+    ret
+
+cmd_json:
+    push rbp
+    mov rbp, rsp
+    push rbx
+    push r12
+    cmp qword [g_argc], 3
+    jb .erro
+    mov rax, [g_argv]
+    mov rbx, [rax+16]          ; argv[2]
+    mov rdi, rbx
+    lea rsi, [sub_resumo]
+    call strcmp wrt ..plt
+    test eax, eax
+    jz .resumo
+    mov rdi, rbx
+    lea rsi, [sub_passo]
+    call strcmp wrt ..plt
+    test eax, eax
+    jz .passo
+    mov rdi, rbx
+    lea rsi, [sub_riccati]
+    call strcmp wrt ..plt
+    test eax, eax
+    jz .riccati
+    mov rdi, rbx
+    lea rsi, [sub_cv]
+    call strcmp wrt ..plt
+    test eax, eax
+    jz .cv
+    mov rdi, rbx
+    lea rsi, [sub_simula]
+    call strcmp wrt ..plt
+    test eax, eax
+    jz .simula
+    jmp .erro
+.resumo:
+    movsd xmm0, [tol_1e2]
+    movsd [r_q], xmm0
