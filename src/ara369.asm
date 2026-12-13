@@ -1,0 +1,340 @@
+; ARA 369 — Teoria da estimação / filtro de Kalman
+; Linguagem principal: Assembly.
+; x86-64 (NASM), doubles SSE2, libc apenas para printf/puts/strcmp/strtod/strtol.
+; Todo o núcleo matemático (Kalman 1D e 2D velocidade constante, ganho,
+; covariância na forma de Joseph, inovação/NIS, Riccati estacionária,
+; suavizador RTS e medidas pseudoaleatórias via LCG) vive neste arquivo.
+; Slogan: "O estado, estimado". Porta web: 3690 (despachante Python
+; documentado em src/web.py, pois Assembly puro não tem sockets portáveis
+; sem reinventar a pilha; ele só entrega respostas deste binário).
+;
+; Convenções internas:
+; - estado do filtro 1D nos globais k_*; do filtro CV nos globais cv_*;
+; - passo1d/passo_cv não chamam funções e usam xmm0-xmm7;
+; - histórico do cenário CV nos vetores h_* (máx. 512 passos) para o
+;   suavizador RTS, o gráfico SVG e a API JSON.
+
+default rel
+bits 64
+
+extern printf
+extern puts
+extern strcmp
+extern strtod
+extern strtol
+
+global main
+
+%define MAXN 512
+
+section .rodata
+align 16
+absmask:    dq 0x7fffffffffffffff, 0
+c_0:        dq 0.0
+c_1:        dq 1.0
+c_2:        dq 2.0
+c_3:        dq 3.0
+c_4:        dq 4.0
+c_6:        dq 6.0
+c_0p5:      dq 0.5
+c_0p25:     dq 0.25
+c_1p5:      dq 1.5
+c_2p31:     dq 2147483648.0
+c_dt:       dq 0.5
+c_q_cv:     dq 0.05
+c_r_cv:     dq 0.25
+c_vtrue:    dq 1.5
+c_q_1d:     dq 0.001
+c_r_1d:     dq 0.25
+c_truth1d:  dq 3.0
+tol_1e9:    dq 1.0e-9
+tol_1e6:    dq 1.0e-6
+tol_1e4:    dq 1.0e-4
+tol_1e3:    dq 1.0e-3
+tol_1e2:    dq 1.0e-2
+
+; medidas fixas do comando sequência
+zs_fixas:   dq 1.0, 1.2, 0.9, 1.1, 1.05, 0.95, 1.15, 1.0, 1.08, 0.98
+%define N_ZS 10
+
+str_version: db "ARA 369 1.0.0", 0
+str_ajuda1:  db "ARA 369 — Teoria da estimação / filtro de Kalman em Assembly x86-64", 0
+str_ajuda2:  db "O estado, estimado", 0
+str_ajuda3:  db "Uso: ./bin/ara369 <comando> [argumentos]", 0
+str_ajuda4:  db "  demo                     demonstração determinística completa", 0
+str_ajuda5:  db "  passo <x> <P> <q> <z> <r>  um passo predição+atualização 1D", 0
+str_ajuda6:  db "  sequencia [q] [r]        10 medidas fixas, x0=0, P0=1", 0
+str_ajuda7:  db "  riccati <q> <r>          regime estacionário 1D (forma fechada)", 0
+str_ajuda8:  db "  simula [n] [seed]        constante 3,0 com ruído (LCG determinístico)", 0
+str_ajuda9:  db "  cv [n] [seed]            rastreio velocidade constante + RTS", 0
+str_ajuda10: db "  suaviza [n] [seed]       detalhe do suavizador RTS do cenário CV", 0
+str_ajuda11: db "  grafico                  SVG do rastreio CV (stdout)", 0
+str_ajuda12: db "  test                     testes internos do núcleo", 0
+str_ajuda13: db "  serve [--port 3690]      painel web em 127.0.0.1 (despachante Python)", 0
+str_ajuda14: db "  --version                versão", 0
+str_erro_uso: db "Erro: comando desconhecido ou argumentos inválidos. Veja: ./bin/ara369 ajuda", 0
+str_erro_param: db "Erro: parâmetros fora do domínio (P>=0, q>=0, r>0, n entre 2 e 512).", 0
+
+nome_version1: db "--version", 0
+nome_version2: db "version", 0
+nome_ajuda1:   db "ajuda", 0
+nome_ajuda2:   db "help", 0
+nome_ajuda3:   db "--help", 0
+nome_demo:     db "demo", 0
+nome_test1:    db "test", 0
+nome_test2:    db "testes", 0
+nome_grafico:  db "grafico", 0
+nome_passo:    db "passo", 0
+nome_sequencia: db "sequencia", 0
+nome_riccati:  db "riccati", 0
+nome_simula:   db "simula", 0
+nome_cv:       db "cv", 0
+nome_suaviza:  db "suaviza", 0
+nome_json:     db "json", 0
+nome_pagina:   db "pagina", 0
+sub_resumo:   db "resumo", 0
+sub_passo:    db "passo", 0
+sub_riccati:  db "riccati", 0
+sub_cv:       db "cv", 0
+sub_simula:   db "simula", 0
+
+fmt_s_nl:     db "%s", 10, 0
+fmt_ok:       db "ok - %s", 10, 0
+fmt_falha:    db "FALHA - %s (obtido %.10f, esperado %.10f)", 10, 0
+fmt_falha_b:  db "FALHA - %s", 10, 0
+fmt_testes:   db "Testes: %ld/%ld passaram", 10, 0
+
+section .bss
+g_argc:     resq 1
+g_argv:     resq 1
+rng_state:  resq 1
+; filtro 1D
+k_x:        resq 1
+k_P:        resq 1
+k_q:        resq 1
+k_r:        resq 1
+k_z:        resq 1
+k_Pprior:   resq 1
+k_y:        resq 1
+k_S:        resq 1
+k_K:        resq 1
+k_nis:      resq 1
+; filtro CV 2D
+cv_p:       resq 1
+cv_v:       resq 1
+cv_P00:     resq 1
+cv_P01:     resq 1
+cv_P10:     resq 1
+cv_P11:     resq 1
+cv_dt:      resq 1
+cv_q:       resq 1
+cv_r:       resq 1
+cv_z:       resq 1
+cv_pp:      resq 1
+cv_pv:       resq 1
+cv_Pp00:    resq 1
+cv_Pp01:    resq 1
+cv_Pp10:    resq 1
+cv_Pp11:    resq 1
+cv_y:       resq 1
+cv_S:       resq 1
+cv_K0:      resq 1
+cv_K1:      resq 1
+cv_nis:     resq 1
+; riccati
+r_q:        resq 1
+r_r:        resq 1
+r_Pprior:   resq 1
+r_K:        resq 1
+r_Ppost:    resq 1
+; cenário / estatísticas
+sim_n:      resq 1
+sim_seed:   resq 1
+st_rmse_bruto: resq 1
+st_rmse_filt:  resq 1
+st_rmse_suav:  resq 1
+st_nis_medio:  resq 1
+st_inov_media: resq 1
+st1_rmse_bruto: resq 1
+st1_rmse_filt:  resq 1
+st1_nis_medio:  resq 1
+st1_inov_media: resq 1
+tmp_a:      resq 1
+tmp_b:      resq 1
+tmp_c:      resq 1
+tmp_d:      resq 1
+tmp_e:      resq 1
+tmp_f:      resq 1
+tmp_g:      resq 1
+tmp_h:      resq 1
+test_total: resq 1
+test_fails: resq 1
+; histórico CV (para RTS, gráfico e JSON)
+h_t:        resq MAXN
+h_verd:     resq MAXN
+h_z:        resq MAXN
+h_p:        resq MAXN
+h_v:        resq MAXN
+h_pp:       resq MAXN
+h_pv:       resq MAXN
+h_P00:      resq MAXN
+h_P01:      resq MAXN
+h_P10:      resq MAXN
+h_P11:      resq MAXN
+h_Pp00:     resq MAXN
+h_Pp01:     resq MAXN
+h_Pp10:     resq MAXN
+h_Pp11:     resq MAXN
+h_ps:       resq MAXN
+h_vs:       resq MAXN
+h_Ps00:     resq MAXN
+h_Ps01:     resq MAXN
+h_Ps10:     resq MAXN
+h_Ps11:     resq MAXN
+
+section .text
+
+; ---------------------------------------------------------------- LCG
+; s <- (1103515245*s + 12345) mod 2^31 ; u = s / 2^31 em [0,1)
+rng_seed:
+    mov rax, rdi
+    and rax, 0x7fffffff
+    mov [rng_state], rax
+    ret
+
+rng_uniform:
+    mov rax, [rng_state]
+    imul rax, rax, 1103515245
+    add rax, 12345
+    and rax, 0x7fffffff
+    mov [rng_state], rax
+    cvtsi2sd xmm0, rax
+    divsd xmm0, [c_2p31]
+    ret
+
+; gaussiana aproximada: soma de 12 uniformes - 6 (Irwin-Hall, var 1)
+rng_gauss:
+    sub rsp, 8
+    xorps xmm1, xmm1
+    mov ecx, 12
+.loop:
+    call rng_uniform
+    addsd xmm1, xmm0
+    dec ecx
+    jnz .loop
+    movsd xmm0, xmm1
+    subsd xmm0, [c_6]
+    add rsp, 8
+    ret
+
+; ---------------------------------------------------------------- Kalman 1D
+; predição: x- = x ; P- = P + q
+; inovação: y = z - x- ; S = P- + r ; K = P-/S
+; atualização: x = x- + K*y ; P = (1-K)^2 P- + K^2 r   (Joseph)
+; NIS = y^2/S (esperado ~1 se o modelo estiver calibrado)
+passo1d:
+    movsd xmm0, [k_P]
+    addsd xmm0, [k_q]          ; P-
+    movsd [k_Pprior], xmm0
+    movsd xmm1, [k_z]
+    subsd xmm1, [k_x]          ; y
+    movsd [k_y], xmm1
+    movsd xmm2, xmm0
+    addsd xmm2, [k_r]          ; S
+    movsd [k_S], xmm2
+    movsd xmm3, xmm0
+    divsd xmm3, xmm2           ; K
+    movsd [k_K], xmm3
+    movsd xmm4, [k_x]
+    movsd xmm5, xmm3
+    mulsd xmm5, xmm1
+    addsd xmm4, xmm5
+    movsd [k_x], xmm4
+    movsd xmm5, [c_1]
+    subsd xmm5, xmm3           ; 1-K
+    movsd xmm6, xmm5
+    mulsd xmm6, xmm5
+    mulsd xmm6, xmm0           ; (1-K)^2 P-
+    movsd xmm7, xmm3
+    mulsd xmm7, xmm3
+    mulsd xmm7, [k_r]          ; K^2 r
+    addsd xmm6, xmm7
+    movsd [k_P], xmm6
+    movsd xmm5, xmm1
+    mulsd xmm5, xmm1
+    divsd xmm5, xmm2           ; NIS
+    movsd [k_nis], xmm5
+    ret
+
+; ---------------------------------------------------------------- Kalman CV 2D
+; estado [posição; velocidade], F = [[1,dt],[0,1]], H = [1,0]
+; Q = q * [[dt^4/4, dt^3/2],[dt^3/2, dt^2]] (aceleração branca contínua)
+; P na forma de Joseph: P = (I-KH) P- (I-KH)^T + K r K^T
+passo_cv:
+    ; predição do estado
+    movsd xmm0, [cv_dt]
+    mulsd xmm0, [cv_v]
+    addsd xmm0, [cv_p]
+    movsd [cv_pp], xmm0
+    movsd xmm0, [cv_v]
+    movsd [cv_pv], xmm0
+    ; potências de dt
+    movsd xmm0, [cv_dt]
+    movsd xmm1, xmm0
+    mulsd xmm1, xmm0           ; dt^2
+    movsd [tmp_a], xmm1
+    movsd xmm2, xmm1
+    mulsd xmm2, xmm0           ; dt^3
+    movsd [tmp_b], xmm2
+    movsd xmm3, xmm2
+    mulsd xmm3, xmm0           ; dt^4
+    movsd [tmp_c], xmm3
+    ; Pp00 = P00 + dt*P10 + dt*(P01 + dt*P11) + q*dt^4/4
+    movsd xmm0, [cv_P01]
+    movsd xmm1, [cv_dt]
+    mulsd xmm1, [cv_P11]
+    addsd xmm0, xmm1
+    mulsd xmm0, [cv_dt]
+    addsd xmm0, [cv_P00]
+    movsd xmm1, [cv_dt]
+    mulsd xmm1, [cv_P10]
+    addsd xmm0, xmm1
+    movsd xmm1, [cv_q]
+    mulsd xmm1, [tmp_c]
+    divsd xmm1, [c_4]
+    addsd xmm0, xmm1
+    movsd [cv_Pp00], xmm0
+    ; Pp01 = P01 + dt*P11 + q*dt^3/2 ; Pp10 idem com P10
+    movsd xmm1, [cv_q]
+    mulsd xmm1, [tmp_b]
+    divsd xmm1, [c_2]
+    movsd [tmp_d], xmm1        ; q*dt^3/2
+    movsd xmm0, [cv_P01]
+    movsd xmm2, [cv_dt]
+    mulsd xmm2, [cv_P11]
+    addsd xmm0, xmm2
+    addsd xmm0, xmm1
+    movsd [cv_Pp01], xmm0
+    movsd xmm0, [cv_P10]
+    addsd xmm0, xmm2
+    addsd xmm0, xmm1
+    movsd [cv_Pp10], xmm0
+    ; Pp11 = P11 + q*dt^2
+    movsd xmm0, [cv_q]
+    mulsd xmm0, [tmp_a]
+    addsd xmm0, [cv_P11]
+    movsd [cv_Pp11], xmm0
+    ; inovação e ganho
+    movsd xmm0, [cv_z]
+    subsd xmm0, [cv_pp]
+    movsd [cv_y], xmm0
+    movsd xmm1, [cv_Pp00]
+    addsd xmm1, [cv_r]
+    movsd [cv_S], xmm1
+    movsd xmm2, [cv_Pp00]
+    divsd xmm2, xmm1
+    movsd [cv_K0], xmm2
+    movsd xmm3, [cv_Pp10]
+    divsd xmm3, xmm1
+    movsd [cv_K1], xmm3
+    movsd xmm4, xmm0
