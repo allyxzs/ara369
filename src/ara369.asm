@@ -338,3 +338,343 @@ passo_cv:
     divsd xmm3, xmm1
     movsd [cv_K1], xmm3
     movsd xmm4, xmm0
+    mulsd xmm4, xmm4
+    divsd xmm4, xmm1
+    movsd [cv_nis], xmm4
+    ; atualização do estado
+    movsd xmm4, xmm2
+    mulsd xmm4, xmm0
+    addsd xmm4, [cv_pp]
+    movsd [cv_p], xmm4
+    movsd xmm4, xmm3
+    mulsd xmm4, xmm0
+    addsd xmm4, [cv_pv]
+    movsd [cv_v], xmm4
+    ; Joseph: A = I-KH = [[1-K0,0],[-K1,1]]
+    movsd xmm0, [c_1]
+    subsd xmm0, xmm2           ; a = 1-K0
+    movsd [tmp_a], xmm0
+    ; AP = A Pp
+    movsd xmm1, xmm0
+    mulsd xmm1, [cv_Pp00]
+    movsd [tmp_b], xmm1        ; AP00
+    movsd xmm1, xmm0
+    mulsd xmm1, [cv_Pp01]
+    movsd [tmp_c], xmm1        ; AP01
+    movsd xmm1, xmm3
+    mulsd xmm1, [cv_Pp00]
+    movsd xmm4, [cv_Pp10]
+    subsd xmm4, xmm1
+    movsd [tmp_d], xmm4        ; AP10 = Pp10 - K1*Pp00
+    movsd xmm1, xmm3
+    mulsd xmm1, [cv_Pp01]
+    movsd xmm4, [cv_Pp11]
+    subsd xmm4, xmm1
+    movsd [tmp_e], xmm4        ; AP11 = Pp11 - K1*Pp01
+    ; P00 = AP00*a + K0*r*K0
+    movsd xmm0, [tmp_b]
+    mulsd xmm0, [tmp_a]
+    movsd xmm1, [cv_K0]
+    mulsd xmm1, [cv_r]
+    mulsd xmm1, [cv_K0]
+    addsd xmm0, xmm1
+    movsd [cv_P00], xmm0
+    ; P01 = -AP00*K1 + AP01 + K0*r*K1
+    movsd xmm0, [tmp_b]
+    mulsd xmm0, [cv_K1]
+    movsd xmm1, [tmp_c]
+    subsd xmm1, xmm0
+    movsd xmm0, [cv_K0]
+    mulsd xmm0, [cv_r]
+    mulsd xmm0, [cv_K1]
+    addsd xmm1, xmm0
+    movsd [cv_P01], xmm1
+    ; P10 = AP10*a + K1*r*K0
+    movsd xmm0, [tmp_d]
+    mulsd xmm0, [tmp_a]
+    movsd xmm1, [cv_K1]
+    mulsd xmm1, [cv_r]
+    mulsd xmm1, [cv_K0]
+    addsd xmm0, xmm1
+    movsd [cv_P10], xmm0
+    ; P11 = -AP10*K1 + AP11 + K1*r*K1
+    movsd xmm0, [tmp_d]
+    mulsd xmm0, [cv_K1]
+    movsd xmm1, [tmp_e]
+    subsd xmm1, xmm0
+    movsd xmm0, [cv_K1]
+    mulsd xmm0, [cv_r]
+    mulsd xmm0, [cv_K1]
+    addsd xmm1, xmm0
+    movsd [cv_P11], xmm1
+    ret
+
+; ---------------------------------------------------------------- Riccati 1D
+; regime estacionário: P- = (q + sqrt(q^2 + 4 q r))/2 ; K = P-/(P-+r)
+riccati_calc:
+    movsd xmm0, [r_q]
+    mulsd xmm0, xmm0
+    movsd xmm1, [c_4]
+    mulsd xmm1, [r_q]
+    mulsd xmm1, [r_r]
+    addsd xmm0, xmm1
+    sqrtsd xmm0, xmm0
+    addsd xmm0, [r_q]
+    divsd xmm0, [c_2]
+    movsd [r_Pprior], xmm0
+    movsd xmm1, xmm0
+    addsd xmm1, [r_r]
+    divsd xmm0, xmm1
+    movsd [r_K], xmm0
+    movsd xmm1, [c_1]
+    subsd xmm1, xmm0
+    mulsd xmm1, [r_Pprior]
+    movsd [r_Ppost], xmm1
+    ret
+
+; ---------------------------------------------------------------- cenário CV
+; verdade: posição = 1,5*t, dt=0,5, q=0,05, r=0,25 (sigma=0,5)
+; preenche h_*, estatísticas st_* e o suavizador RTS (h_ps/h_vs/h_Ps*)
+run_cv:
+    push rbp
+    mov rbp, rsp
+    push rbx
+    push r12
+    push r13
+    sub rsp, 72
+    mov r12, [sim_n]
+    mov rdi, [sim_seed]
+    call rng_seed
+    xorps xmm0, xmm0
+    movsd [cv_p], xmm0
+    movsd [cv_v], xmm0
+    movsd [cv_P01], xmm0
+    movsd [cv_P10], xmm0
+    movsd [st_rmse_bruto], xmm0
+    movsd [st_rmse_filt], xmm0
+    movsd [st_nis_medio], xmm0
+    movsd [st_inov_media], xmm0
+    movsd xmm0, [c_1]
+    movsd [cv_P00], xmm0
+    movsd [cv_P11], xmm0
+    movsd xmm0, [c_dt]
+    movsd [cv_dt], xmm0
+    movsd xmm0, [c_q_cv]
+    movsd [cv_q], xmm0
+    movsd xmm0, [c_r_cv]
+    movsd [cv_r], xmm0
+    xor ebx, ebx               ; i = 0
+.loop:
+    cmp rbx, r12
+    jae .fim_loop
+    lea rax, [rbx+1]
+    cvtsi2sd xmm0, rax
+    mulsd xmm0, [c_dt]         ; t
+    movsd [tmp_f], xmm0
+    mulsd xmm0, [c_vtrue]      ; verdade
+    movsd [tmp_g], xmm0
+    call rng_gauss
+    mulsd xmm0, [c_0p5]
+    addsd xmm0, [tmp_g]
+    movsd [cv_z], xmm0
+    movsd [tmp_h], xmm0
+    call passo_cv
+    ; grava histórico
+    lea rax, [h_t]
+    movsd xmm0, [tmp_f]
+    movsd [rax+rbx*8], xmm0
+    lea rax, [h_verd]
+    movsd xmm0, [tmp_g]
+    movsd [rax+rbx*8], xmm0
+    lea rax, [h_z]
+    movsd xmm0, [tmp_h]
+    movsd [rax+rbx*8], xmm0
+    lea rax, [h_p]
+    movsd xmm0, [cv_p]
+    movsd [rax+rbx*8], xmm0
+    lea rax, [h_v]
+    movsd xmm0, [cv_v]
+    movsd [rax+rbx*8], xmm0
+    lea rax, [h_pp]
+    movsd xmm0, [cv_pp]
+    movsd [rax+rbx*8], xmm0
+    lea rax, [h_pv]
+    movsd xmm0, [cv_pv]
+    movsd [rax+rbx*8], xmm0
+    lea rax, [h_P00]
+    movsd xmm0, [cv_P00]
+    movsd [rax+rbx*8], xmm0
+    lea rax, [h_P01]
+    movsd xmm0, [cv_P01]
+    movsd [rax+rbx*8], xmm0
+    lea rax, [h_P10]
+    movsd xmm0, [cv_P10]
+    movsd [rax+rbx*8], xmm0
+    lea rax, [h_P11]
+    movsd xmm0, [cv_P11]
+    movsd [rax+rbx*8], xmm0
+    lea rax, [h_Pp00]
+    movsd xmm0, [cv_Pp00]
+    movsd [rax+rbx*8], xmm0
+    lea rax, [h_Pp01]
+    movsd xmm0, [cv_Pp01]
+    movsd [rax+rbx*8], xmm0
+    lea rax, [h_Pp10]
+    movsd xmm0, [cv_Pp10]
+    movsd [rax+rbx*8], xmm0
+    lea rax, [h_Pp11]
+    movsd xmm0, [cv_Pp11]
+    movsd [rax+rbx*8], xmm0
+    ; estatísticas (somatórios por enquanto)
+    movsd xmm0, [tmp_h]
+    subsd xmm0, [tmp_g]
+    mulsd xmm0, xmm0
+    addsd xmm0, [st_rmse_bruto]
+    movsd [st_rmse_bruto], xmm0
+    movsd xmm0, [cv_p]
+    subsd xmm0, [tmp_g]
+    mulsd xmm0, xmm0
+    addsd xmm0, [st_rmse_filt]
+    movsd [st_rmse_filt], xmm0
+    movsd xmm0, [st_nis_medio]
+    addsd xmm0, [cv_nis]
+    movsd [st_nis_medio], xmm0
+    movsd xmm0, [st_inov_media]
+    addsd xmm0, [cv_y]
+    movsd [st_inov_media], xmm0
+    inc rbx
+    jmp .loop
+.fim_loop:
+    cvtsi2sd xmm7, r12         ; n
+    movsd xmm0, [st_rmse_bruto]
+    divsd xmm0, xmm7
+    sqrtsd xmm0, xmm0
+    movsd [st_rmse_bruto], xmm0
+    movsd xmm0, [st_rmse_filt]
+    divsd xmm0, xmm7
+    sqrtsd xmm0, xmm0
+    movsd [st_rmse_filt], xmm0
+    movsd xmm0, [st_nis_medio]
+    divsd xmm0, xmm7
+    movsd [st_nis_medio], xmm0
+    movsd xmm0, [st_inov_media]
+    divsd xmm0, xmm7
+    movsd [st_inov_media], xmm0
+    ; ---- suavizador RTS: último ponto = filtrado
+    lea rbx, [r12-1]           ; i = n-1
+    lea rax, [h_p]
+    movsd xmm0, [rax+rbx*8]
+    lea rax, [h_ps]
+    movsd [rax+rbx*8], xmm0
+    lea rax, [h_v]
+    movsd xmm0, [rax+rbx*8]
+    lea rax, [h_vs]
+    movsd [rax+rbx*8], xmm0
+    lea rax, [h_P00]
+    movsd xmm0, [rax+rbx*8]
+    lea rax, [h_Ps00]
+    movsd [rax+rbx*8], xmm0
+    lea rax, [h_P01]
+    movsd xmm0, [rax+rbx*8]
+    lea rax, [h_Ps01]
+    movsd [rax+rbx*8], xmm0
+    lea rax, [h_P10]
+    movsd xmm0, [rax+rbx*8]
+    lea rax, [h_Ps10]
+    movsd [rax+rbx*8], xmm0
+    lea rax, [h_P11]
+    movsd xmm0, [rax+rbx*8]
+    lea rax, [h_Ps11]
+    movsd [rax+rbx*8], xmm0
+    dec rbx                    ; i = n-2
+.rts_loop:
+    cmp rbx, 0
+    jl .rts_fim
+    lea r13, [rbx+1]           ; i+1
+    ; det = Pp00*Pp11 - Pp01*Pp10  (Pp do passo i+1)
+    lea rax, [h_Pp00]
+    movsd xmm0, [rax+r13*8]
+    lea rax, [h_Pp11]
+    mulsd xmm0, [rax+r13*8]
+    lea rax, [h_Pp01]
+    movsd xmm1, [rax+r13*8]
+    lea rax, [h_Pp10]
+    mulsd xmm1, [rax+r13*8]
+    subsd xmm0, xmm1
+    movsd [tmp_a], xmm0        ; det
+    ; PfFT = [[Pf00+Pf01*dt, Pf01],[Pf10+Pf11*dt, Pf11]]
+    lea rax, [h_P01]
+    movsd xmm0, [rax+rbx*8]
+    mulsd xmm0, [c_dt]
+    lea rax, [h_P00]
+    addsd xmm0, [rax+rbx*8]
+    movsd [tmp_b], xmm0        ; PfFT00
+    lea rax, [h_P11]
+    movsd xmm0, [rax+rbx*8]
+    mulsd xmm0, [c_dt]
+    lea rax, [h_P10]
+    addsd xmm0, [rax+rbx*8]
+    movsd [tmp_c], xmm0        ; PfFT10
+    ; G = PfFT * inv(Pp), inv = [[Pp11,-Pp01],[-Pp10,Pp00]]/det
+    ; G00 = (PfFT00*Pp11 - Pf01*Pp10)/det
+    lea rax, [h_Pp11]
+    movsd xmm0, [tmp_b]
+    mulsd xmm0, [rax+r13*8]
+    lea rax, [h_P01]
+    movsd xmm1, [rax+rbx*8]
+    lea rax, [h_Pp10]
+    mulsd xmm1, [rax+r13*8]
+    subsd xmm0, xmm1
+    divsd xmm0, [tmp_a]
+    movsd [rbp-32], xmm0       ; G00
+    ; G01 = (-PfFT00*Pp01 + Pf01*Pp00)/det
+    lea rax, [h_P01]
+    movsd xmm0, [rax+rbx*8]
+    lea rax, [h_Pp00]
+    mulsd xmm0, [rax+r13*8]
+    lea rax, [h_Pp01]
+    movsd xmm1, [tmp_b]
+    mulsd xmm1, [rax+r13*8]
+    subsd xmm0, xmm1
+    divsd xmm0, [tmp_a]
+    movsd [rbp-40], xmm0       ; G01
+    ; G10 = (PfFT10*Pp11 - Pf11*Pp10)/det
+    lea rax, [h_Pp11]
+    movsd xmm0, [tmp_c]
+    mulsd xmm0, [rax+r13*8]
+    lea rax, [h_P11]
+    movsd xmm1, [rax+rbx*8]
+    lea rax, [h_Pp10]
+    mulsd xmm1, [rax+r13*8]
+    subsd xmm0, xmm1
+    divsd xmm0, [tmp_a]
+    movsd [rbp-48], xmm0       ; G10
+    ; G11 = (-PfFT10*Pp01 + Pf11*Pp00)/det
+    lea rax, [h_P11]
+    movsd xmm0, [rax+rbx*8]
+    lea rax, [h_Pp00]
+    mulsd xmm0, [rax+r13*8]
+    lea rax, [h_Pp01]
+    movsd xmm1, [tmp_c]
+    mulsd xmm1, [rax+r13*8]
+    subsd xmm0, xmm1
+    divsd xmm0, [tmp_a]
+    movsd [rbp-56], xmm0       ; G11
+    ; dx = x_s[i+1] - x_pred[i+1]
+    lea rax, [h_ps]
+    movsd xmm0, [rax+r13*8]
+    lea rax, [h_pp]
+    subsd xmm0, [rax+r13*8]
+    movsd [tmp_d], xmm0        ; dx0
+    lea rax, [h_vs]
+    movsd xmm0, [rax+r13*8]
+    lea rax, [h_pv]
+    subsd xmm0, [rax+r13*8]
+    movsd [tmp_e], xmm0        ; dx1
+    ; x_s[i] = x_f[i] + G dx
+    movsd xmm0, [rbp-32]
+    mulsd xmm0, [tmp_d]
+    movsd xmm1, [rbp-40]
+    mulsd xmm1, [tmp_e]
+    addsd xmm0, xmm1
+    lea rax, [h_p]
