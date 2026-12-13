@@ -2378,3 +2378,343 @@ e_pf00: dq 0.208355
 e_vs0: dq 1.387380
 e_sim_x: dq 3.074633
 e_sim_P: dq 0.015319
+e_sim_K: dq 0.061277
+e_sim_rb: dq 0.519445
+e_sim_rf: dq 0.081380
+e_sim_nis: dq 1.066753
+e_sim_inov: dq 0.022762
+c_0p001: dq 0.001
+c_0p999: dq 0.999
+c_1e6: dq 1000000.0
+c_10: dq 10.0
+c_5: dq 5.0
+c_1e_5: dq 1.0e-5
+c_20000: dq 20000.0
+c_m6: dq -6.0
+c_45: dq 45.0
+
+t_u1: db "LCG seed 369: u1", 0
+t_u2: db "LCG seed 369: u2", 0
+t_u3: db "LCG seed 369: u3", 0
+t_udet: db "LCG determinístico ao re-semear", 0
+t_g1: db "gaussiana Irwin-Hall: primeiro valor seed 369", 0
+t_gmedia: db "gaussiana: média de 20000 (seed 7)", 0
+t_gvar: db "gaussiana: variância de 20000 (seed 7)", 0
+t_gfaixa: db "gaussiana: valores em [-6,6]", 0
+t_pK: db "passo A: K=0.5", 0
+t_px: db "passo A: x=1", 0
+t_pP: db "passo A: P=0.5 (Joseph)", 0
+t_py: db "passo A: inovação y=2", 0
+t_pS: db "passo A: S=2", 0
+t_pnis: db "passo A: NIS=2", 0
+t_joseph: db "Joseph = forma ingênua (1-K)P- neste caso", 0
+t_zx: db "z=x não move a estimativa", 0
+t_p0: db "P=0 e q=0: K=0, ignora a medida", 0
+t_rgrande: db "r enorme: K quase 0", 0
+t_qgrande: db "q enorme: K quase 1", 0
+t_semqK: db "sem q, 10 medidas r=1: K=1/11", 0
+t_semqP: db "sem q, 10 medidas r=1: P=1/11", 0
+t_semqmono: db "sem q: P decresce monotonicamente", 0
+t_seqx: db "sequência fixa: x final", 0
+t_seqP: db "sequência fixa: P final", 0
+t_seqK: db "sequência fixa: K final", 0
+t_phi: db "Riccati q=r=1: P- = razão áurea", 0
+t_phik: db "Riccati q=r=1: K = 0.6180339887", 0
+t_phip: db "Riccati q=r=1: P = K", 0
+t_ricpp: db "Riccati q=0.01 r=1: P-", 0
+t_rick: db "Riccati q=0.01 r=1: K", 0
+t_ricp: db "Riccati q=0.01 r=1: P = K (r=1)", 0
+t_rick2: db "Riccati q=0.1 r=0.25: K", 0
+t_riciter: db "Riccati: iteração converge a forma fechada", 0
+t_ricmono_q: db "Riccati: q maior => K maior", 0
+t_ricmono_r: db "Riccati: r maior => K menor", 0
+t_cv1k0: db "CV 1 passo: K0=2/3", 0
+t_cv1k1: db "CV 1 passo: K1=1/3", 0
+t_cv1p: db "CV 1 passo: posição=4/3", 0
+t_cv1v: db "CV 1 passo: velocidade=2/3", 0
+t_cv1p00: db "CV 1 passo: P00=2/3 (Joseph)", 0
+t_cv1p01: db "CV 1 passo: P01=1/3", 0
+t_cv1p11: db "CV 1 passo: P11=2/3", 0
+t_cv1sim: db "CV 1 passo: P simétrica", 0
+t_cv1det: db "CV 1 passo: det(P)=1/3", 0
+t_cv1tr: db "CV 1 passo: traço de P diminui", 0
+t_cvrb: db "CV 60/369: RMSE das medidas", 0
+t_cvrf: db "CV 60/369: RMSE filtrado", 0
+t_cvrs: db "CV 60/369: RMSE suavizado RTS", 0
+t_cvfilt: db "CV: filtrado melhor que medidas cruas", 0
+t_cvsuav: db "CV: suavizado melhor que filtrado", 0
+t_cvnis: db "CV: NIS médio", 0
+t_cvnisfaixa: db "CV: NIS médio entre 0.5 e 1.5", 0
+t_cvinov: db "CV: inovação média", 0
+t_cvv: db "CV: velocidade final", 0
+t_cvp: db "CV: posição final", 0
+t_cvk0: db "CV: K0 final (regime)", 0
+t_cvk1: db "CV: K1 final (regime)", 0
+t_cvp00: db "CV: P00 final", 0
+t_cvp11: db "CV: P11 final", 0
+t_cvsim: db "CV: P final simétrica", 0
+t_cvdet: db "CV: det(P) final positivo", 0
+t_ps00: db "RTS: P00 suavizada no início", 0
+t_pf00: db "RTS: P00 filtrada no início", 0
+t_psmenor: db "RTS: suavizar reduz a variância inicial", 0
+t_psfim: db "RTS: último ponto suavizado = filtrado", 0
+t_vs0: db "RTS: velocidade inicial suavizada", 0
+t_vs0perto: db "RTS: v inicial suavizada mais perto de 1.5", 0
+t_kregime: db "CV: K0 estabiliza (passo 30 vs 60)", 0
+t_simx: db "simula 200/42: x final", 0
+t_simp: db "simula 200/42: P final", 0
+t_simk: db "simula 200/42: K final", 0
+t_simrb: db "simula: RMSE das medidas", 0
+t_simrf: db "simula: RMSE filtrado", 0
+t_simnis: db "simula: NIS médio", 0
+t_siminov: db "simula: inovação média", 0
+t_simfilt: db "simula: filtrado muito melhor que cru", 0
+
+section .text
+%macro CKC 4
+    lea rdi, [%1]
+    movsd xmm0, [%2]
+    movsd xmm1, [%3]
+    movsd xmm2, [%4]
+    call check_close
+%endmacro
+%macro CKLT 3
+    lea rdi, [%1]
+    movsd xmm0, [%2]
+    movsd xmm1, [%3]
+    call check_lt
+%endmacro
+
+cmd_test:
+    push rbp
+    mov rbp, rsp
+    push rbx
+    push r12
+    mov qword [test_total], 0
+    mov qword [test_fails], 0
+    ; --- LCG
+    mov edi, 369
+    call rng_seed
+    call rng_uniform
+    movsd [tmp_a], xmm0
+    CKC t_u1, tmp_a, e_u1, tol_1e6
+    call rng_uniform
+    movsd [tmp_a], xmm0
+    CKC t_u2, tmp_a, e_u2, tol_1e6
+    call rng_uniform
+    movsd [tmp_a], xmm0
+    CKC t_u3, tmp_a, e_u3, tol_1e6
+    mov edi, 369
+    call rng_seed
+    call rng_uniform
+    movsd xmm1, [e_u1]
+    comisd xmm0, xmm1
+    sete al
+    ; igualdade exata pode falhar por arredondamento do literal: usa tolerância
+    subsd xmm0, xmm1
+    andpd xmm0, [absmask]
+    comisd xmm0, [tol_1e9]
+    setbe al
+    movzx esi, al
+    lea rdi, [t_udet]
+    call check_true
+    mov edi, 369
+    call rng_seed
+    call rng_gauss
+    movsd [tmp_a], xmm0
+    CKC t_g1, tmp_a, e_g1, tol_1e6
+    ; média/variância/faixa da gaussiana
+    mov edi, 7
+    call rng_seed
+    xorps xmm0, xmm0
+    movsd [tmp_a], xmm0        ; soma
+    movsd [tmp_b], xmm0        ; soma de quadrados
+    mov ebx, 1                 ; flag de faixa
+    mov r12d, 20000
+.gloop:
+    call rng_gauss
+    movsd xmm1, [tmp_a]
+    addsd xmm1, xmm0
+    movsd [tmp_a], xmm1
+    movsd xmm1, xmm0
+    mulsd xmm1, xmm0
+    addsd xmm1, [tmp_b]
+    movsd [tmp_b], xmm1
+    comisd xmm0, [c_m6]
+    jb .gfora
+    comisd xmm0, [c_6]
+    jbe .gok
+.gfora:
+    xor ebx, ebx
+.gok:
+    dec r12d
+    jnz .gloop
+    movsd xmm0, [tmp_a]
+    divsd xmm0, [c_20000]
+    movsd [tmp_c], xmm0
+    CKC t_gmedia, tmp_c, e_gmedia, tol_1e3
+    movsd xmm0, [tmp_b]
+    divsd xmm0, [c_20000]
+    movsd xmm1, [tmp_c]
+    mulsd xmm1, xmm1
+    subsd xmm0, xmm1
+    movsd [tmp_c], xmm0
+    CKC t_gvar, tmp_c, e_gvar, tol_1e3
+    lea rdi, [t_gfaixa]
+    mov esi, ebx
+    call check_true
+    ; --- passo A
+    xorps xmm0, xmm0
+    movsd [k_x], xmm0
+    movsd [k_q], xmm0
+    movsd xmm0, [c_1]
+    movsd [k_P], xmm0
+    movsd [k_r], xmm0
+    movsd xmm0, [c_2]
+    movsd [k_z], xmm0
+    call passo1d
+    CKC t_pK, k_K, c_0p5, tol_1e9
+    CKC t_px, k_x, c_1, tol_1e9
+    CKC t_pP, k_P, c_0p5, tol_1e9
+    CKC t_py, k_y, c_2, tol_1e9
+    CKC t_pS, k_S, c_2, tol_1e9
+    CKC t_pnis, k_nis, c_2, tol_1e9
+    movsd xmm0, [c_1]
+    subsd xmm0, [k_K]
+    mulsd xmm0, [k_Pprior]
+    movsd [tmp_a], xmm0
+    CKC t_joseph, k_P, tmp_a, tol_1e9
+    ; z = x
+    mov rax, 0x4008000000000000   ; 3.0
+    mov [k_x], rax
+    mov [k_z], rax
+    movsd xmm0, [c_1]
+    movsd [k_P], xmm0
+    movsd [k_r], xmm0
+    xorps xmm0, xmm0
+    movsd [k_q], xmm0
+    call passo1d
+    CKC t_zx, k_x, c_3, tol_1e9
+    ; P=0, q=0
+    xorps xmm0, xmm0
+    movsd [k_P], xmm0
+    movsd xmm0, [c_10]
+    movsd [k_z], xmm0
+    call passo1d
+    CKC t_p0, k_x, c_3, tol_1e9
+    ; r enorme
+    xorps xmm0, xmm0
+    movsd [k_x], xmm0
+    movsd [k_q], xmm0
+    movsd xmm0, [c_1]
+    movsd [k_P], xmm0
+    movsd xmm0, [c_1e6]
+    movsd [k_r], xmm0
+    movsd xmm0, [c_10]
+    movsd [k_z], xmm0
+    call passo1d
+    CKLT t_rgrande, k_K, c_0p001
+    ; q enorme
+    movsd xmm0, [c_1e6]
+    movsd [k_q], xmm0
+    movsd xmm0, [c_1]
+    movsd [k_r], xmm0
+    movsd xmm0, [c_5]
+    movsd [k_z], xmm0
+    xorps xmm0, xmm0
+    movsd [k_x], xmm0
+    movsd xmm0, [c_1]
+    movsd [k_P], xmm0
+    call passo1d
+    CKLT t_qgrande, c_0p999, k_K
+    ; --- sem q: K e P -> 1/(n+1)
+    xorps xmm0, xmm0
+    movsd [k_x], xmm0
+    movsd [k_q], xmm0
+    movsd xmm0, [c_1]
+    movsd [k_P], xmm0
+    movsd [k_r], xmm0
+    movsd [k_z], xmm0
+    movsd [tmp_a], xmm0        ; P anterior
+    mov ebx, 1                 ; flag monotônica
+    mov r12d, 10
+.semq:
+    call passo1d
+    movsd xmm0, [k_P]
+    comisd xmm0, [tmp_a]
+    jb .semq_ok
+    xor ebx, ebx
+.semq_ok:
+    movsd xmm0, [k_P]
+    movsd [tmp_a], xmm0
+    dec r12d
+    jnz .semq
+    CKC t_semqK, k_K, e_1_11, tol_1e9
+    CKC t_semqP, k_P, e_1_11, tol_1e9
+    lea rdi, [t_semqmono]
+    mov esi, ebx
+    call check_true
+    ; --- sequência fixa (sem imprimir)
+    xorps xmm0, xmm0
+    movsd [k_x], xmm0
+    movsd xmm0, [c_1]
+    movsd [k_P], xmm0
+    movsd xmm0, [tol_1e2]
+    movsd [k_q], xmm0
+    movsd xmm0, [c_0p25]
+    movsd [k_r], xmm0
+    xor ebx, ebx
+.seq:
+    cmp rbx, N_ZS
+    jae .seq_fim
+    lea rax, [zs_fixas]
+    movsd xmm0, [rax+rbx*8]
+    movsd [k_z], xmm0
+    call passo1d
+    inc rbx
+    jmp .seq
+.seq_fim:
+    CKC t_seqx, k_x, e_seq_x, tol_1e6
+    CKC t_seqP, k_P, e_seq_P, tol_1e6
+    CKC t_seqK, k_K, e_seq_K, tol_1e6
+    ; --- Riccati
+    movsd xmm0, [c_1]
+    movsd [r_q], xmm0
+    movsd [r_r], xmm0
+    call riccati_calc
+    CKC t_phi, r_Pprior, e_phi, tol_1e9
+    CKC t_phik, r_K, e_phi_inv, tol_1e9
+    CKC t_phip, r_Ppost, r_K, tol_1e9
+    movsd xmm0, [tol_1e2]
+    movsd [r_q], xmm0
+    movsd xmm0, [c_1]
+    movsd [r_r], xmm0
+    call riccati_calc
+    CKC t_ricpp, r_Pprior, e_ric_Pp, tol_1e9
+    CKC t_rick, r_K, e_ric_K, tol_1e9
+    CKC t_ricp, r_Ppost, r_K, tol_1e9
+    movsd xmm0, [r_K]
+    movsd [tmp_a], xmm0        ; K(q=0.01,r=1)
+    movsd xmm0, [c_0p5]
+    divsd xmm0, [c_5]          ; 0.1
+    movsd [r_q], xmm0
+    movsd xmm0, [c_0p25]
+    movsd [r_r], xmm0
+    call riccati_calc
+    CKC t_rick2, r_K, e_ric_K2, tol_1e9
+    CKLT t_ricmono_q, tmp_a, r_K
+    movsd xmm0, [tol_1e2]
+    movsd [r_q], xmm0
+    movsd xmm0, [c_4]
+    movsd [r_r], xmm0
+    call riccati_calc
+    CKLT t_ricmono_r, r_K, tmp_a
+    ; iteração vs forma fechada (q=0.01, r=1)
+    movsd xmm0, [tol_1e2]
+    movsd [r_q], xmm0
+    movsd [k_q], xmm0
+    movsd xmm0, [c_1]
+    movsd [r_r], xmm0
+    movsd [k_r], xmm0
+    call riccati_calc
+    xorps xmm0, xmm0
