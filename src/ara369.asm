@@ -1018,3 +1018,343 @@ check_lt:
 check_true:
     push rbp
     mov rbp, rsp
+    push rbx
+    sub rsp, 8
+    mov rbx, rdi
+    inc qword [test_total]
+    test esi, esi
+    jnz .ok
+    inc qword [test_fails]
+    lea rdi, [fmt_falha_b]
+    mov rsi, rbx
+    xor eax, eax
+    call printf wrt ..plt
+    jmp .fim
+.ok:
+    lea rdi, [fmt_ok]
+    mov rsi, rbx
+    xor eax, eax
+    call printf wrt ..plt
+.fim:
+    add rsp, 8
+    pop rbx
+    pop rbp
+    ret
+
+section .rodata
+fmt_passo1: db "passo 1D: x=%.6f P=%.6f q=%.6f z=%.6f r=%.6f", 10, 0
+fmt_passo2: db "  predição:  x-=%.6f  P-=%.6f", 10, 0
+fmt_passo3: db "  inovação:  y=%.6f  S=%.6f  NIS=%.6f", 10, 0
+fmt_passo4: db "  ganho:     K=%.6f", 10, 0
+fmt_passo5: db "  atualizado: x=%.6f  P=%.6f (Joseph)", 10, 0
+fmt_seq_cab: db "sequência 1D: x0=0 P0=1 q=%.6f r=%.6f", 10, 0
+fmt_seq_col: db "  k     z         K         x         P         y         NIS", 10, 0
+fmt_seq_row: db "  %-3ld %.6f  %.6f  %.6f  %.6f  %+.6f  %.6f", 10, 0
+fmt_seq_fim: db "  final: x=%.6f P=%.6f", 10, 0
+fmt_ric1: db "riccati 1D: q=%.6f r=%.6f", 10, 0
+fmt_ric2: db "  P- estacionário = %.10f", 10, 0
+fmt_ric3: db "  K estacionário  = %.10f", 10, 0
+fmt_ric4: db "  P estacionário  = %.10f", 10, 0
+fmt_ric5: db "  iteração (2000 passos desde P=10): P=%.10f K=%.10f", 10, 0
+fmt_sim1: db "simula 1D: constante verdadeira 3.000000, n=%ld, seed=%ld, q=0.001, r=0.25", 10, 0
+fmt_sim2: db "  estimativa final x=%.6f  P=%.6f  K=%.6f", 10, 0
+fmt_sim3: db "  RMSE medidas=%.6f  RMSE filtrado=%.6f", 10, 0
+fmt_sim4: db "  NIS médio=%.6f (esperado ~1)  inovação média=%+.6f (esperado ~0)", 10, 0
+fmt_cv1: db "cv 2D: velocidade constante verdadeira 1.5, dt=0.5, q=0.05, r=0.25, n=%ld, seed=%ld", 10, 0
+fmt_cv_col: db "  k   t      verdade   z         posição   velocidade  K0        K1        NIS", 10, 0
+fmt_cv_row: db "  %-3ld %.1f    %.4f    %.6f  %.6f  %.6f    %.6f  %.6f  %.6f", 10, 0
+fmt_cv_fim1: db "  final: posição=%.6f (verdade %.6f) velocidade=%.6f (verdade 1.500000)", 10, 0
+fmt_cv_fim2: db "  P final: [[%.6f, %.6f], [%.6f, %.6f]]  K=(%.6f, %.6f)", 10, 0
+fmt_cv_fim3: db "  RMSE medidas=%.6f  RMSE filtrado=%.6f  RMSE suavizado (RTS)=%.6f", 10, 0
+fmt_cv_fim4: db "  NIS médio=%.6f (esperado ~1)  inovação média=%+.6f (esperado ~0)", 10, 0
+fmt_suav1: db "suavizador RTS sobre o cenário CV: n=%ld, seed=%ld", 10, 0
+fmt_suav_col: db "  k   verdade   filtrado  suavizado  v_filtrada  v_suavizada  P00_filt  P00_suav", 10, 0
+fmt_suav_row: db "  %-3ld %.4f    %.6f  %.6f   %.6f    %.6f     %.6f  %.6f", 10, 0
+fmt_suav_fim: db "  RMSE filtrado=%.6f  RMSE suavizado=%.6f  (último ponto: suavizado = filtrado)", 10, 0
+str_demo1: db "==============================================================", 0
+str_demo2: db " ARA 369 — Teoria da estimação / filtro de Kalman (Assembly)", 0
+str_demo3: db " O estado, estimado", 0
+str_demo4: db "==============================================================", 0
+str_demo5: db "[1] Um passo 1D: x=0, P=1, q=0, z=2, r=1", 0
+str_demo6: db "[2] Dez medidas em torno de 1 (q=0.01, r=0.25)", 0
+str_demo7: db "[3] Regime estacionário (Riccati): q=0.01, r=1", 0
+fmt_demo_ric: db "    P-=%.10f  K=%.10f  P=%.10f", 10, 0
+str_demo8: db "    com q=r=1: P-=1.6180339887 (razão áurea), K=P=0.6180339887", 0
+str_demo9: db "[4] Rastreio CV 2D: 60 passos, dt=0.5, velocidade verdadeira 1.5", 0
+str_demo10: db "[5] Constante 3.0 estimada de 200 medidas ruidosas (seed 42)", 0
+str_demo11: db "Leitura: K pesa a medida contra a predição; P encolhe com", 0
+str_demo12: db "evidência e cresce com q; NIS médio perto de 1 indica modelo", 0
+str_demo13: db "calibrado; o RTS usa o futuro e corta o RMSE quase pela metade.", 0
+
+section .text
+
+; imprime ajuda; retorna 0
+cmd_ajuda:
+    push rbp
+    mov rbp, rsp
+    lea rdi, [str_ajuda1]
+    call puts wrt ..plt
+    lea rdi, [str_ajuda2]
+    call puts wrt ..plt
+    lea rdi, [str_ajuda3]
+    call puts wrt ..plt
+    lea rdi, [str_ajuda4]
+    call puts wrt ..plt
+    lea rdi, [str_ajuda5]
+    call puts wrt ..plt
+    lea rdi, [str_ajuda6]
+    call puts wrt ..plt
+    lea rdi, [str_ajuda7]
+    call puts wrt ..plt
+    lea rdi, [str_ajuda8]
+    call puts wrt ..plt
+    lea rdi, [str_ajuda9]
+    call puts wrt ..plt
+    lea rdi, [str_ajuda10]
+    call puts wrt ..plt
+    lea rdi, [str_ajuda11]
+    call puts wrt ..plt
+    lea rdi, [str_ajuda12]
+    call puts wrt ..plt
+    lea rdi, [str_ajuda13]
+    call puts wrt ..plt
+    lea rdi, [str_ajuda14]
+    call puts wrt ..plt
+    xor eax, eax
+    pop rbp
+    ret
+
+; erro de parâmetro: imprime e retorna 2 em eax
+erro_param:
+    push rbp
+    mov rbp, rsp
+    lea rdi, [str_erro_param]
+    call puts wrt ..plt
+    mov eax, 2
+    pop rbp
+    ret
+
+; lê n/seed opcionais (índices 2,3) com padrões em rdi/rsi -> eax 0 ok, 2 erro
+ler_n_seed:
+    push rbp
+    mov rbp, rsp
+    push rbx
+    push r12
+    mov rbx, rdi               ; n padrão
+    mov r12, rsi               ; seed padrão
+    cmp qword [g_argc], 3
+    jb .padrao
+    mov edi, 2
+    call arg_long
+    cmp qword [parse_ok], 0
+    je .erro
+    mov rbx, rax
+    cmp qword [g_argc], 4
+    jb .padrao
+    mov edi, 3
+    call arg_long
+    cmp qword [parse_ok], 0
+    je .erro
+    mov r12, rax
+.padrao:
+    cmp rbx, 2
+    jl .erro
+    cmp rbx, MAXN
+    jg .erro
+    mov [sim_n], rbx
+    mov [sim_seed], r12
+    xor eax, eax
+    jmp .fim
+.erro:
+    call erro_param
+.fim:
+    pop r12
+    pop rbx
+    pop rbp
+    ret
+
+cmd_passo:
+    push rbp
+    mov rbp, rsp
+    push rbx
+    push r12
+    cmp qword [g_argc], 7
+    jb .erro
+    mov edi, 2
+    call arg_double
+    cmp qword [parse_ok], 0
+    je .erro
+    movsd [k_x], xmm0
+    movsd [tmp_f], xmm0
+    comisd xmm0, xmm0
+    jp .erro
+    mov edi, 3
+    call arg_double
+    cmp qword [parse_ok], 0
+    je .erro
+    movsd [k_P], xmm0
+    movsd [tmp_g], xmm0
+    comisd xmm0, [c_0]
+    jb .erro
+    mov edi, 4
+    call arg_double
+    cmp qword [parse_ok], 0
+    je .erro
+    movsd [k_q], xmm0
+    comisd xmm0, [c_0]
+    jb .erro
+    mov edi, 5
+    call arg_double
+    cmp qword [parse_ok], 0
+    je .erro
+    movsd [k_z], xmm0
+    comisd xmm0, xmm0
+    jp .erro
+    mov edi, 6
+    call arg_double
+    cmp qword [parse_ok], 0
+    je .erro
+    movsd [k_r], xmm0
+    comisd xmm0, [c_0]
+    jbe .erro
+    call passo1d
+    lea rdi, [fmt_passo1]
+    movsd xmm0, [tmp_f]
+    movsd xmm1, [tmp_g]
+    movsd xmm2, [k_q]
+    movsd xmm3, [k_z]
+    movsd xmm4, [k_r]
+    mov eax, 5
+    call printf wrt ..plt
+    lea rdi, [fmt_passo2]
+    movsd xmm0, [tmp_f]
+    movsd xmm1, [k_Pprior]
+    mov eax, 2
+    call printf wrt ..plt
+    lea rdi, [fmt_passo3]
+    movsd xmm0, [k_y]
+    movsd xmm1, [k_S]
+    movsd xmm2, [k_nis]
+    mov eax, 3
+    call printf wrt ..plt
+    lea rdi, [fmt_passo4]
+    movsd xmm0, [k_K]
+    mov eax, 1
+    call printf wrt ..plt
+    lea rdi, [fmt_passo5]
+    movsd xmm0, [k_x]
+    movsd xmm1, [k_P]
+    mov eax, 2
+    call printf wrt ..plt
+    xor eax, eax
+    jmp .fim
+.erro:
+    call erro_param
+.fim:
+    pop r12
+    pop rbx
+    pop rbp
+    ret
+
+; tabela da sequência fixa; espera k_q/k_r; reinicia x=0, P=1
+sequência_table:
+    push rbp
+    mov rbp, rsp
+    push rbx
+    push r12
+    xorps xmm0, xmm0
+    movsd [k_x], xmm0
+    movsd xmm0, [c_1]
+    movsd [k_P], xmm0
+    lea rdi, [fmt_seq_col]
+    xor eax, eax
+    call printf wrt ..plt
+    xor ebx, ebx
+.loop:
+    cmp rbx, N_ZS
+    jae .fim_loop
+    lea rax, [zs_fixas]
+    movsd xmm0, [rax+rbx*8]
+    movsd [k_z], xmm0
+    call passo1d
+    lea rdi, [fmt_seq_row]
+    lea rsi, [rbx+1]
+    movsd xmm0, [k_z]
+    movsd xmm1, [k_K]
+    movsd xmm2, [k_x]
+    movsd xmm3, [k_P]
+    movsd xmm4, [k_y]
+    movsd xmm5, [k_nis]
+    mov eax, 6
+    call printf wrt ..plt
+    inc rbx
+    jmp .loop
+.fim_loop:
+    lea rdi, [fmt_seq_fim]
+    movsd xmm0, [k_x]
+    movsd xmm1, [k_P]
+    mov eax, 2
+    call printf wrt ..plt
+    pop r12
+    pop rbx
+    pop rbp
+    ret
+
+cmd_sequencia:
+    push rbp
+    mov rbp, rsp
+    push rbx
+    push r12
+    movsd xmm0, [tol_1e2]
+    movsd [k_q], xmm0
+    movsd xmm0, [c_0p25]
+    movsd [k_r], xmm0
+    cmp qword [g_argc], 3
+    jb .roda
+    mov edi, 2
+    call arg_double
+    cmp qword [parse_ok], 0
+    je .erro
+    movsd [k_q], xmm0
+    comisd xmm0, [c_0]
+    jb .erro
+    cmp qword [g_argc], 4
+    jb .roda
+    mov edi, 3
+    call arg_double
+    cmp qword [parse_ok], 0
+    je .erro
+    movsd [k_r], xmm0
+    comisd xmm0, [c_0]
+    jbe .erro
+.roda:
+    lea rdi, [fmt_seq_cab]
+    movsd xmm0, [k_q]
+    movsd xmm1, [k_r]
+    mov eax, 2
+    call printf wrt ..plt
+    call sequência_table
+    xor eax, eax
+    jmp .fim
+.erro:
+    call erro_param
+.fim:
+    pop r12
+    pop rbx
+    pop rbp
+    ret
+
+cmd_riccati:
+    push rbp
+    mov rbp, rsp
+    push rbx
+    push r12
+    cmp qword [g_argc], 4
+    jb .erro
+    mov edi, 2
+    call arg_double
+    cmp qword [parse_ok], 0
+    je .erro
+    movsd [r_q], xmm0
+    comisd xmm0, [c_0]
+    jb .erro
