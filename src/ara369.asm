@@ -131,7 +131,7 @@ cv_q:       resq 1
 cv_r:       resq 1
 cv_z:       resq 1
 cv_pp:      resq 1
-cv_pv:       resq 1
+cv_pv:      resq 1
 cv_Pp00:    resq 1
 cv_Pp01:    resq 1
 cv_Pp10:    resq 1
