@@ -678,3 +678,343 @@ run_cv:
     mulsd xmm1, [tmp_e]
     addsd xmm0, xmm1
     lea rax, [h_p]
+    addsd xmm0, [rax+rbx*8]
+    lea rax, [h_ps]
+    movsd [rax+rbx*8], xmm0
+    movsd xmm0, [rbp-48]
+    mulsd xmm0, [tmp_d]
+    movsd xmm1, [rbp-56]
+    mulsd xmm1, [tmp_e]
+    addsd xmm0, xmm1
+    lea rax, [h_v]
+    addsd xmm0, [rax+rbx*8]
+    lea rax, [h_vs]
+    movsd [rax+rbx*8], xmm0
+    ; D = Ps[i+1] - Pp[i+1]
+    lea rax, [h_Ps00]
+    movsd xmm0, [rax+r13*8]
+    lea rax, [h_Pp00]
+    subsd xmm0, [rax+r13*8]
+    movsd [tmp_a], xmm0        ; D00
+    lea rax, [h_Ps01]
+    movsd xmm0, [rax+r13*8]
+    lea rax, [h_Pp01]
+    subsd xmm0, [rax+r13*8]
+    movsd [tmp_b], xmm0        ; D01
+    lea rax, [h_Ps10]
+    movsd xmm0, [rax+r13*8]
+    lea rax, [h_Pp10]
+    subsd xmm0, [rax+r13*8]
+    movsd [tmp_c], xmm0        ; D10
+    lea rax, [h_Ps11]
+    movsd xmm0, [rax+r13*8]
+    lea rax, [h_Pp11]
+    subsd xmm0, [rax+r13*8]
+    movsd [tmp_d], xmm0        ; D11
+    ; GD = G D
+    movsd xmm0, [rbp-32]
+    mulsd xmm0, [tmp_a]
+    movsd xmm1, [rbp-40]
+    mulsd xmm1, [tmp_c]
+    addsd xmm0, xmm1
+    movsd [rbp-64], xmm0       ; GD00
+    movsd xmm0, [rbp-32]
+    mulsd xmm0, [tmp_b]
+    movsd xmm1, [rbp-40]
+    mulsd xmm1, [tmp_d]
+    addsd xmm0, xmm1
+    movsd [rbp-72], xmm0       ; GD01
+    movsd xmm0, [rbp-48]
+    mulsd xmm0, [tmp_a]
+    movsd xmm1, [rbp-56]
+    mulsd xmm1, [tmp_c]
+    addsd xmm0, xmm1
+    movsd [rbp-80], xmm0       ; GD10
+    movsd xmm0, [rbp-48]
+    mulsd xmm0, [tmp_b]
+    movsd xmm1, [rbp-56]
+    mulsd xmm1, [tmp_d]
+    addsd xmm0, xmm1
+    movsd [rbp-88], xmm0       ; GD11
+    ; Ps[i] = Pf[i] + GD G^T
+    movsd xmm0, [rbp-64]
+    mulsd xmm0, [rbp-32]
+    movsd xmm1, [rbp-72]
+    mulsd xmm1, [rbp-40]
+    addsd xmm0, xmm1
+    lea rax, [h_P00]
+    addsd xmm0, [rax+rbx*8]
+    lea rax, [h_Ps00]
+    movsd [rax+rbx*8], xmm0
+    movsd xmm0, [rbp-64]
+    mulsd xmm0, [rbp-48]
+    movsd xmm1, [rbp-72]
+    mulsd xmm1, [rbp-56]
+    addsd xmm0, xmm1
+    lea rax, [h_P01]
+    addsd xmm0, [rax+rbx*8]
+    lea rax, [h_Ps01]
+    movsd [rax+rbx*8], xmm0
+    movsd xmm0, [rbp-80]
+    mulsd xmm0, [rbp-32]
+    movsd xmm1, [rbp-88]
+    mulsd xmm1, [rbp-40]
+    addsd xmm0, xmm1
+    lea rax, [h_P10]
+    addsd xmm0, [rax+rbx*8]
+    lea rax, [h_Ps10]
+    movsd [rax+rbx*8], xmm0
+    movsd xmm0, [rbp-80]
+    mulsd xmm0, [rbp-48]
+    movsd xmm1, [rbp-88]
+    mulsd xmm1, [rbp-56]
+    addsd xmm0, xmm1
+    lea rax, [h_P11]
+    addsd xmm0, [rax+rbx*8]
+    lea rax, [h_Ps11]
+    movsd [rax+rbx*8], xmm0
+    dec rbx
+    jmp .rts_loop
+.rts_fim:
+    xorps xmm0, xmm0
+    movsd [st_rmse_suav], xmm0
+    xor ebx, ebx
+.suav_loop:
+    cmp rbx, r12
+    jae .suav_fim
+    lea rax, [h_ps]
+    movsd xmm0, [rax+rbx*8]
+    lea rax, [h_verd]
+    subsd xmm0, [rax+rbx*8]
+    mulsd xmm0, xmm0
+    addsd xmm0, [st_rmse_suav]
+    movsd [st_rmse_suav], xmm0
+    inc rbx
+    jmp .suav_loop
+.suav_fim:
+    cvtsi2sd xmm7, r12
+    movsd xmm0, [st_rmse_suav]
+    divsd xmm0, xmm7
+    sqrtsd xmm0, xmm0
+    movsd [st_rmse_suav], xmm0
+    add rsp, 72
+    pop r13
+    pop r12
+    pop rbx
+    pop rbp
+    ret
+
+; ---------------------------------------------------------------- simulação 1D
+; constante verdadeira 3,0; x0=0, P0=4, q=0,001, r=0,25 (sigma=0,5)
+run_simula1d:
+    push rbp
+    mov rbp, rsp
+    push rbx
+    push r12
+    sub rsp, 16
+    mov r12, [sim_n]
+    mov rdi, [sim_seed]
+    call rng_seed
+    xorps xmm0, xmm0
+    movsd [k_x], xmm0
+    movsd [st1_rmse_bruto], xmm0
+    movsd [st1_rmse_filt], xmm0
+    movsd [st1_nis_medio], xmm0
+    movsd [st1_inov_media], xmm0
+    movsd xmm0, [c_4]
+    movsd [k_P], xmm0
+    movsd xmm0, [c_q_1d]
+    movsd [k_q], xmm0
+    movsd xmm0, [c_r_1d]
+    movsd [k_r], xmm0
+    xor ebx, ebx
+.loop:
+    cmp rbx, r12
+    jae .fim
+    call rng_gauss
+    mulsd xmm0, [c_0p5]
+    addsd xmm0, [c_truth1d]
+    movsd [k_z], xmm0
+    movsd [tmp_f], xmm0
+    call passo1d
+    movsd xmm0, [tmp_f]
+    subsd xmm0, [c_truth1d]
+    mulsd xmm0, xmm0
+    addsd xmm0, [st1_rmse_bruto]
+    movsd [st1_rmse_bruto], xmm0
+    movsd xmm0, [k_x]
+    subsd xmm0, [c_truth1d]
+    mulsd xmm0, xmm0
+    addsd xmm0, [st1_rmse_filt]
+    movsd [st1_rmse_filt], xmm0
+    movsd xmm0, [st1_nis_medio]
+    addsd xmm0, [k_nis]
+    movsd [st1_nis_medio], xmm0
+    movsd xmm0, [st1_inov_media]
+    addsd xmm0, [k_y]
+    movsd [st1_inov_media], xmm0
+    inc rbx
+    jmp .loop
+.fim:
+    cvtsi2sd xmm7, r12
+    movsd xmm0, [st1_rmse_bruto]
+    divsd xmm0, xmm7
+    sqrtsd xmm0, xmm0
+    movsd [st1_rmse_bruto], xmm0
+    movsd xmm0, [st1_rmse_filt]
+    divsd xmm0, xmm7
+    sqrtsd xmm0, xmm0
+    movsd [st1_rmse_filt], xmm0
+    movsd xmm0, [st1_nis_medio]
+    divsd xmm0, xmm7
+    movsd [st1_nis_medio], xmm0
+    movsd xmm0, [st1_inov_media]
+    divsd xmm0, xmm7
+    movsd [st1_inov_media], xmm0
+    add rsp, 16
+    pop r12
+    pop rbx
+    pop rbp
+    ret
+
+section .bss
+parse_ok:   resq 1
+res_a: resq 1
+res_b: resq 1
+res_c: resq 1
+res_d: resq 1
+res_e: resq 1
+res_f: resq 1
+res_g: resq 1
+res_h: resq 1
+
+section .text
+
+; ---------------------------------------------------------------- parsing
+; arg_double(edi=índice) -> xmm0, [parse_ok]=1/0
+arg_double:
+    push rbp
+    mov rbp, rsp
+    push rbx
+    sub rsp, 24
+    mov qword [parse_ok], 0
+    movsxd rax, edi
+    cmp rax, [g_argc]
+    jae .fim
+    mov rcx, [g_argv]
+    mov rbx, [rcx+rax*8]
+    mov rdi, rbx
+    lea rsi, [rsp]
+    call strtod wrt ..plt
+    mov rax, [rsp]
+    cmp rax, rbx
+    je .fim
+    cmp byte [rax], 0
+    jne .fim
+    mov qword [parse_ok], 1
+.fim:
+    add rsp, 24
+    pop rbx
+    pop rbp
+    ret
+
+; arg_long(edi=índice) -> rax, [parse_ok]=1/0
+arg_long:
+    push rbp
+    mov rbp, rsp
+    push rbx
+    sub rsp, 24
+    mov qword [parse_ok], 0
+    movsxd rax, edi
+    cmp rax, [g_argc]
+    jae .fim_zero
+    mov rcx, [g_argv]
+    mov rbx, [rcx+rax*8]
+    mov rdi, rbx
+    lea rsi, [rsp]
+    mov edx, 10
+    call strtol wrt ..plt
+    mov rcx, [rsp]
+    cmp rcx, rbx
+    je .fim
+    cmp byte [rcx], 0
+    jne .fim
+    mov qword [parse_ok], 1
+    jmp .fim
+.fim_zero:
+    xor eax, eax
+.fim:
+    add rsp, 24
+    pop rbx
+    pop rbp
+    ret
+
+; ---------------------------------------------------------------- testes
+; check_close(rdi=nome, xmm0=obtido, xmm1=esperado, xmm2=tolerância)
+check_close:
+    push rbp
+    mov rbp, rsp
+    push rbx
+    sub rsp, 24
+    mov rbx, rdi
+    movsd [rsp], xmm0
+    movsd [rsp+8], xmm1
+    inc qword [test_total]
+    subsd xmm0, xmm1
+    andpd xmm0, [absmask]
+    comisd xmm0, xmm2
+    jbe .ok
+    inc qword [test_fails]
+    lea rdi, [fmt_falha]
+    mov rsi, rbx
+    movsd xmm0, [rsp]
+    movsd xmm1, [rsp+8]
+    mov eax, 2
+    call printf wrt ..plt
+    jmp .fim
+.ok:
+    lea rdi, [fmt_ok]
+    mov rsi, rbx
+    xor eax, eax
+    call printf wrt ..plt
+.fim:
+    add rsp, 24
+    pop rbx
+    pop rbp
+    ret
+
+; check_lt(rdi=nome, xmm0=a, xmm1=b): exige a < b
+check_lt:
+    push rbp
+    mov rbp, rsp
+    push rbx
+    sub rsp, 24
+    mov rbx, rdi
+    movsd [rsp], xmm0
+    movsd [rsp+8], xmm1
+    inc qword [test_total]
+    comisd xmm0, xmm1
+    jb .ok
+    inc qword [test_fails]
+    lea rdi, [fmt_falha]
+    mov rsi, rbx
+    movsd xmm0, [rsp]
+    movsd xmm1, [rsp+8]
+    mov eax, 2
+    call printf wrt ..plt
+    jmp .fim
+.ok:
+    lea rdi, [fmt_ok]
+    mov rsi, rbx
+    xor eax, eax
+    call printf wrt ..plt
+.fim:
+    add rsp, 24
+    pop rbx
+    pop rbp
+    ret
+
+; check_true(rdi=nome, esi=condição)
+check_true:
+    push rbp
+    mov rbp, rsp
