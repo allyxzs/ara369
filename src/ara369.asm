@@ -2718,3 +2718,301 @@ cmd_test:
     movsd [k_r], xmm0
     call riccati_calc
     xorps xmm0, xmm0
+    movsd [k_x], xmm0
+    movsd [k_z], xmm0
+    movsd xmm0, [c_10]
+    movsd [k_P], xmm0
+    mov r12d, 2000
+.riciter:
+    call passo1d
+    dec r12d
+    jnz .riciter
+    CKC t_riciter, k_P, r_Ppost, tol_1e6
+    ; --- CV um passo
+    xorps xmm0, xmm0
+    movsd [cv_p], xmm0
+    movsd [cv_v], xmm0
+    movsd [cv_P01], xmm0
+    movsd [cv_P10], xmm0
+    movsd [cv_q], xmm0
+    movsd xmm0, [c_1]
+    movsd [cv_P00], xmm0
+    movsd [cv_P11], xmm0
+    movsd [cv_dt], xmm0
+    movsd [cv_r], xmm0
+    movsd xmm0, [c_2]
+    movsd [cv_z], xmm0
+    call passo_cv
+    CKC t_cv1k0, cv_K0, e_2_3, tol_1e9
+    CKC t_cv1k1, cv_K1, e_1_3, tol_1e9
+    CKC t_cv1p, cv_p, e_4_3, tol_1e9
+    CKC t_cv1v, cv_v, e_2_3, tol_1e9
+    CKC t_cv1p00, cv_P00, e_2_3, tol_1e9
+    CKC t_cv1p01, cv_P01, e_1_3, tol_1e9
+    CKC t_cv1p11, cv_P11, e_2_3, tol_1e9
+    CKC t_cv1sim, cv_P01, cv_P10, tol_1e9
+    movsd xmm0, [cv_P00]
+    mulsd xmm0, [cv_P11]
+    movsd xmm1, [cv_P01]
+    mulsd xmm1, [cv_P10]
+    subsd xmm0, xmm1
+    movsd [tmp_a], xmm0
+    CKC t_cv1det, tmp_a, e_1_3, tol_1e9
+    movsd xmm0, [cv_P00]
+    addsd xmm0, [cv_P11]
+    movsd [tmp_a], xmm0
+    movsd xmm0, [cv_Pp00]
+    addsd xmm0, [cv_Pp11]
+    movsd [tmp_b], xmm0
+    CKLT t_cv1tr, tmp_a, tmp_b
+    ; --- cenário CV completo
+    mov qword [sim_n], 60
+    mov qword [sim_seed], 369
+    call run_cv
+    CKC t_cvrb, st_rmse_bruto, e_cv_rmse_b, tol_1e6
+    CKC t_cvrf, st_rmse_filt, e_cv_rmse_f, tol_1e6
+    CKC t_cvrs, st_rmse_suav, e_cv_rmse_s, tol_1e6
+    CKLT t_cvfilt, st_rmse_filt, st_rmse_bruto
+    CKLT t_cvsuav, st_rmse_suav, st_rmse_filt
+    CKC t_cvnis, st_nis_medio, e_cv_nis, tol_1e6
+    movsd xmm0, [st_nis_medio]
+    comisd xmm0, [c_0p5]
+    seta al
+    comisd xmm0, [c_1p5]
+    setb ah
+    and al, ah
+    movzx esi, al
+    lea rdi, [t_cvnisfaixa]
+    call check_true
+    CKC t_cvinov, st_inov_media, e_cv_inov, tol_1e6
+    CKC t_cvv, cv_v, e_cv_v, tol_1e6
+    CKC t_cvp, cv_p, e_cv_p, tol_1e6
+    CKC t_cvk0, cv_K0, e_cv_K0, tol_1e6
+    CKC t_cvk1, cv_K1, e_cv_K1, tol_1e6
+    CKC t_cvp00, cv_P00, e_cv_P00, tol_1e6
+    CKC t_cvp11, cv_P11, e_cv_P11, tol_1e6
+    CKC t_cvsim, cv_P01, cv_P10, tol_1e9
+    movsd xmm0, [cv_P00]
+    mulsd xmm0, [cv_P11]
+    movsd xmm1, [cv_P01]
+    mulsd xmm1, [cv_P10]
+    subsd xmm0, xmm1
+    movsd [tmp_a], xmm0
+    CKC t_cvdet, tmp_a, e_cv_det, tol_1e6
+    lea rax, [h_Ps00]
+    movsd xmm0, [rax]
+    movsd [tmp_a], xmm0
+    lea rax, [h_P00]
+    movsd xmm0, [rax]
+    movsd [tmp_b], xmm0
+    CKC t_ps00, tmp_a, e_ps00, tol_1e6
+    CKC t_pf00, tmp_b, e_pf00, tol_1e6
+    CKLT t_psmenor, tmp_a, tmp_b
+    lea rax, [h_ps]
+    movsd xmm0, [rax+59*8]
+    movsd [tmp_a], xmm0
+    lea rax, [h_p]
+    movsd xmm0, [rax+59*8]
+    movsd [tmp_b], xmm0
+    CKC t_psfim, tmp_a, tmp_b, tol_1e9
+    lea rax, [h_vs]
+    movsd xmm0, [rax]
+    movsd [tmp_a], xmm0
+    CKC t_vs0, tmp_a, e_vs0, tol_1e6
+    movsd xmm0, [tmp_a]
+    subsd xmm0, [c_1p5]
+    andpd xmm0, [absmask]
+    movsd [tmp_a], xmm0
+    lea rax, [h_v]
+    movsd xmm0, [rax]
+    subsd xmm0, [c_1p5]
+    andpd xmm0, [absmask]
+    movsd [tmp_b], xmm0
+    CKLT t_vs0perto, tmp_a, tmp_b
+    ; K0 no passo 30 (índice 29) vs final
+    lea rax, [h_Pp00]
+    movsd xmm0, [rax+29*8]
+    movsd xmm1, xmm0
+    addsd xmm1, [c_r_cv]
+    divsd xmm0, xmm1
+    subsd xmm0, [cv_K0]
+    andpd xmm0, [absmask]
+    movsd [tmp_a], xmm0
+    CKLT t_kregime, tmp_a, c_1e_5
+    ; --- simulação 1D
+    mov qword [sim_n], 200
+    mov qword [sim_seed], 42
+    call run_simula1d
+    CKC t_simx, k_x, e_sim_x, tol_1e6
+    CKC t_simp, k_P, e_sim_P, tol_1e6
+    CKC t_simk, k_K, e_sim_K, tol_1e6
+    CKC t_simrb, st1_rmse_bruto, e_sim_rb, tol_1e6
+    CKC t_simrf, st1_rmse_filt, e_sim_rf, tol_1e6
+    CKC t_simnis, st1_nis_medio, e_sim_nis, tol_1e6
+    CKC t_siminov, st1_inov_media, e_sim_inov, tol_1e6
+    CKLT t_simfilt, st1_rmse_filt, st1_rmse_bruto
+    ; --- resumo
+    lea rdi, [fmt_testes]
+    mov rsi, [test_total]
+    sub rsi, [test_fails]
+    mov rdx, [test_total]
+    xor eax, eax
+    call printf wrt ..plt
+    xor eax, eax
+    cmp qword [test_fails], 0
+    je .fim
+    mov eax, 1
+.fim:
+    pop r12
+    pop rbx
+    pop rbp
+    ret
+
+; ---------------------------------------------------------------- main
+main:
+    push rbp
+    mov rbp, rsp
+    push rbx
+    push r12
+    movsxd rax, edi
+    mov [g_argc], rax
+    mov [g_argv], rsi
+    cmp rax, 2
+    jb .ajuda
+    mov rbx, [rsi+8]           ; argv[1]
+    mov rdi, rbx
+    lea rsi, [nome_version1]
+    call strcmp wrt ..plt
+    test eax, eax
+    jz .version
+    mov rdi, rbx
+    lea rsi, [nome_version2]
+    call strcmp wrt ..plt
+    test eax, eax
+    jz .version
+    mov rdi, rbx
+    lea rsi, [nome_ajuda1]
+    call strcmp wrt ..plt
+    test eax, eax
+    jz .ajuda
+    mov rdi, rbx
+    lea rsi, [nome_ajuda2]
+    call strcmp wrt ..plt
+    test eax, eax
+    jz .ajuda
+    mov rdi, rbx
+    lea rsi, [nome_ajuda3]
+    call strcmp wrt ..plt
+    test eax, eax
+    jz .ajuda
+    mov rdi, rbx
+    lea rsi, [nome_demo]
+    call strcmp wrt ..plt
+    test eax, eax
+    jz .demo
+    mov rdi, rbx
+    lea rsi, [nome_test1]
+    call strcmp wrt ..plt
+    test eax, eax
+    jz .test
+    mov rdi, rbx
+    lea rsi, [nome_test2]
+    call strcmp wrt ..plt
+    test eax, eax
+    jz .test
+    mov rdi, rbx
+    lea rsi, [nome_grafico]
+    call strcmp wrt ..plt
+    test eax, eax
+    jz .grafico
+    mov rdi, rbx
+    lea rsi, [nome_passo]
+    call strcmp wrt ..plt
+    test eax, eax
+    jz .passo
+    mov rdi, rbx
+    lea rsi, [nome_sequencia]
+    call strcmp wrt ..plt
+    test eax, eax
+    jz .sequencia
+    mov rdi, rbx
+    lea rsi, [nome_riccati]
+    call strcmp wrt ..plt
+    test eax, eax
+    jz .riccati
+    mov rdi, rbx
+    lea rsi, [nome_simula]
+    call strcmp wrt ..plt
+    test eax, eax
+    jz .simula
+    mov rdi, rbx
+    lea rsi, [nome_cv]
+    call strcmp wrt ..plt
+    test eax, eax
+    jz .cv
+    mov rdi, rbx
+    lea rsi, [nome_suaviza]
+    call strcmp wrt ..plt
+    test eax, eax
+    jz .suaviza
+    mov rdi, rbx
+    lea rsi, [nome_json]
+    call strcmp wrt ..plt
+    test eax, eax
+    jz .json
+    mov rdi, rbx
+    lea rsi, [nome_pagina]
+    call strcmp wrt ..plt
+    test eax, eax
+    jz .pagina
+    lea rdi, [str_erro_uso]
+    call puts wrt ..plt
+    mov eax, 2
+    jmp .fim
+.version:
+    lea rdi, [str_version]
+    call puts wrt ..plt
+    xor eax, eax
+    jmp .fim
+.ajuda:
+    call cmd_ajuda
+    jmp .fim
+.demo:
+    call cmd_demo
+    jmp .fim
+.test:
+    call cmd_test
+    jmp .fim
+.grafico:
+    call cmd_grafico
+    jmp .fim
+.passo:
+    call cmd_passo
+    jmp .fim
+.sequencia:
+    call cmd_sequencia
+    jmp .fim
+.riccati:
+    call cmd_riccati
+    jmp .fim
+.simula:
+    call cmd_simula
+    jmp .fim
+.cv:
+    call cmd_cv
+    jmp .fim
+.suaviza:
+    call cmd_suaviza
+    jmp .fim
+.json:
+    call cmd_json
+    jmp .fim
+.pagina:
+    call cmd_pagina
+.fim:
+    pop r12
+    pop rbx
+    pop rbp
+    ret
+
+section .note.GNU-stack noalloc noexec nowrite progbits
