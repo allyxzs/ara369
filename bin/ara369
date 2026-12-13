@@ -1,0 +1,66 @@
+#!/bin/sh
+# Lançador do ARA 369 — Teoria da estimação / filtro de Kalman em Assembly.
+# Acha o NASM em $NASM, ~/nasm-ara369/bin/nasm ou PATH, monta
+# src/ara369.asm (elf64) e linka com gcc/cc para build/ara369 na
+# primeira execução (ou quando o fonte muda). Assembly puro não tem
+# sockets portáveis sem reinventar a pilha: serve usa o despachante
+# Python documentado em src/web.py, que só entrega respostas deste
+# binário (página e JSON gerados pelo núcleo Assembly).
+DIR=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
+export ARA369_HOME="$DIR"
+# ambiente vazio (env -i): garante PATH e HOME mínimos
+# (o dash define um PATH padrão não exportado; exportar sempre)
+PATH="${PATH:-/usr/local/bin:/usr/bin:/bin}"
+export PATH
+if [ -z "${HOME:-}" ]; then
+  HOME=$(getent passwd "$(id -u)" 2>/dev/null | cut -d: -f6)
+  export HOME
+fi
+
+if [ "$1" = "serve" ]; then
+  shift
+  PORTA=3690
+  if [ "$1" = "--port" ] && [ -n "$2" ]; then PORTA="$2";
+  elif [ -n "$1" ]; then echo "Uso: ./bin/ara369 serve [--port 3690]" >&2; exit 1; fi
+  exec python3 "$DIR/src/web.py" "$PORTA"
+fi
+
+BIN="$DIR/build/ara369"
+if [ ! -x "$BIN" ] || [ "$DIR/src/ara369.asm" -nt "$BIN" ]; then
+  NASM_BIN=""
+  if [ -n "${NASM:-}" ] && [ -x "$NASM" ]; then
+    NASM_BIN="$NASM"
+  else
+    # candidatos: $HOME e dois níveis acima do projeto (~/workspace/ara369)
+    for h in ${HOME:-} "$(CDPATH= cd -- "$DIR/../.." && pwd)"; do
+      if [ -z "$NASM_BIN" ] && [ -n "$h" ] && [ -x "$h/nasm-ara369/bin/nasm" ]; then
+        NASM_BIN="$h/nasm-ara369/bin/nasm"
+      fi
+    done
+    if [ -z "$NASM_BIN" ] && command -v nasm >/dev/null 2>&1; then
+      NASM_BIN=$(command -v nasm)
+    fi
+  fi
+  if [ -z "$NASM_BIN" ]; then
+    echo "Erro: nasm não encontrado (procurei \$NASM, ~/nasm-ara369/bin/nasm e PATH)." >&2
+    echo "Instale com: sudo apt-get install -y nasm gcc" >&2
+    exit 1
+  fi
+  CC_BIN=""
+  if [ -n "${CC:-}" ] && command -v "$CC" >/dev/null 2>&1; then
+    CC_BIN="$CC"
+  elif command -v gcc >/dev/null 2>&1; then
+    CC_BIN=gcc
+  elif command -v cc >/dev/null 2>&1; then
+    CC_BIN=cc
+  fi
+  if [ -z "$CC_BIN" ]; then
+    echo "Erro: gcc/cc não encontrado para linkar com a libc." >&2
+    echo "Instale com: sudo apt-get install -y nasm gcc" >&2
+    exit 1
+  fi
+  mkdir -p "$DIR/build"
+  "$NASM_BIN" -f elf64 -o "$DIR/build/ara369.o" "$DIR/src/ara369.asm" || exit 1
+  "$CC_BIN" "$DIR/build/ara369.o" -o "$BIN" || exit 1
+fi
+exec "$BIN" "$@"
