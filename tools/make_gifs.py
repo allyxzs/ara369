@@ -76,7 +76,7 @@ def quadro_terminal(linhas, visiveis):
     if visiveis < len(linhas):
         d.rectangle([44, y + 2, 52, y + 15], fill=VERDE_MED)
     return img
-  
+
 
 def quadro_print(linhas_demo, cv):
     img = Image.new("RGB", (LARG, ALT), FUNDO)
