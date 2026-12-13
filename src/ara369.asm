@@ -2038,3 +2038,343 @@ cmd_json:
 .resumo:
     movsd xmm0, [tol_1e2]
     movsd [r_q], xmm0
+    movsd xmm0, [c_1]
+    movsd [r_r], xmm0
+    call riccati_calc
+    movsd xmm0, [r_Pprior]
+    movsd [res_a], xmm0
+    movsd xmm0, [r_K]
+    movsd [res_b], xmm0
+    movsd xmm0, [r_Ppost]
+    movsd [res_c], xmm0
+    mov qword [sim_n], 60
+    mov qword [sim_seed], 369
+    call run_cv
+    movsd xmm0, [st_rmse_bruto]
+    movsd [res_d], xmm0
+    movsd xmm0, [st_rmse_filt]
+    movsd [res_e], xmm0
+    movsd xmm0, [st_rmse_suav]
+    movsd [res_f], xmm0
+    movsd xmm0, [st_nis_medio]
+    movsd [res_g], xmm0
+    movsd xmm0, [cv_v]
+    movsd [res_h], xmm0
+    mov qword [sim_n], 200
+    mov qword [sim_seed], 42
+    call run_simula1d
+    lea rdi, [fmt_json_resumo]
+    movsd xmm0, [res_a]
+    movsd xmm1, [res_b]
+    movsd xmm2, [res_c]
+    movsd xmm3, [res_d]
+    movsd xmm4, [res_e]
+    movsd xmm5, [res_f]
+    movsd xmm6, [res_g]
+    movsd xmm7, [res_h]
+    ; doubles 9..12 vão na pilha (x, rmse_medidas, rmse_filtrado, nis)
+    sub rsp, 32
+    movsd xmm0, [k_x]
+    movsd [rsp], xmm0
+    movsd xmm0, [st1_rmse_bruto]
+    movsd [rsp+8], xmm0
+    movsd xmm0, [st1_rmse_filt]
+    movsd [rsp+16], xmm0
+    movsd xmm0, [st1_nis_medio]
+    movsd [rsp+24], xmm0
+    movsd xmm0, [res_a]
+    mov eax, 8
+    call printf wrt ..plt
+    add rsp, 32
+    xor eax, eax
+    jmp .fim
+.passo:
+    cmp qword [g_argc], 8
+    jb .erro
+    mov edi, 3
+    call arg_double
+    cmp qword [parse_ok], 0
+    je .erro
+    movsd [k_x], xmm0
+    comisd xmm0, xmm0
+    jp .erro
+    mov edi, 4
+    call arg_double
+    cmp qword [parse_ok], 0
+    je .erro
+    movsd [k_P], xmm0
+    comisd xmm0, [c_0]
+    jb .erro
+    mov edi, 5
+    call arg_double
+    cmp qword [parse_ok], 0
+    je .erro
+    movsd [k_q], xmm0
+    comisd xmm0, [c_0]
+    jb .erro
+    mov edi, 6
+    call arg_double
+    cmp qword [parse_ok], 0
+    je .erro
+    movsd [k_z], xmm0
+    comisd xmm0, xmm0
+    jp .erro
+    mov edi, 7
+    call arg_double
+    cmp qword [parse_ok], 0
+    je .erro
+    movsd [k_r], xmm0
+    comisd xmm0, [c_0]
+    jbe .erro
+    call passo1d
+    lea rdi, [fmt_json_passo]
+    movsd xmm0, [k_x]
+    movsd xmm1, [k_P]
+    movsd xmm2, [k_K]
+    movsd xmm3, [k_y]
+    movsd xmm4, [k_S]
+    movsd xmm5, [k_nis]
+    movsd xmm6, [k_Pprior]
+    mov eax, 7
+    call printf wrt ..plt
+    xor eax, eax
+    jmp .fim
+.riccati:
+    cmp qword [g_argc], 5
+    jb .erro
+    mov edi, 3
+    call arg_double
+    cmp qword [parse_ok], 0
+    je .erro
+    movsd [r_q], xmm0
+    comisd xmm0, [c_0]
+    jb .erro
+    mov edi, 4
+    call arg_double
+    cmp qword [parse_ok], 0
+    je .erro
+    movsd [r_r], xmm0
+    comisd xmm0, [c_0]
+    jbe .erro
+    call riccati_calc
+    lea rdi, [fmt_json_ric]
+    movsd xmm0, [r_q]
+    movsd xmm1, [r_r]
+    movsd xmm2, [r_Pprior]
+    movsd xmm3, [r_K]
+    movsd xmm4, [r_Ppost]
+    mov eax, 5
+    call printf wrt ..plt
+    xor eax, eax
+    jmp .fim
+.simula:
+    mov edi, 200
+    mov esi, 42
+    call ler_json_n_seed
+    test eax, eax
+    jnz .fim
+    call run_simula1d
+    lea rdi, [fmt_json_sim]
+    mov rsi, [sim_n]
+    mov rdx, [sim_seed]
+    movsd xmm0, [k_x]
+    movsd xmm1, [k_P]
+    movsd xmm2, [k_K]
+    movsd xmm3, [st1_rmse_bruto]
+    movsd xmm4, [st1_rmse_filt]
+    movsd xmm5, [st1_nis_medio]
+    movsd xmm6, [st1_inov_media]
+    mov eax, 7
+    call printf wrt ..plt
+    xor eax, eax
+    jmp .fim
+.cv:
+    mov edi, 60
+    mov esi, 369
+    call ler_json_n_seed
+    test eax, eax
+    jnz .fim
+    call run_cv
+    lea rdi, [fmt_json_cv_ini]
+    mov rsi, [sim_n]
+    mov rdx, [sim_seed]
+    movsd xmm0, [cv_p]
+    movsd xmm1, [cv_v]
+    movsd xmm2, [st_rmse_bruto]
+    movsd xmm3, [st_rmse_filt]
+    movsd xmm4, [st_rmse_suav]
+    movsd xmm5, [st_nis_medio]
+    movsd xmm6, [st_inov_media]
+    movsd xmm7, [cv_K0]
+    sub rsp, 16
+    movsd xmm0, [cv_K1]
+    movsd [rsp], xmm0
+    movsd xmm0, [cv_p]
+    mov eax, 8
+    call printf wrt ..plt
+    add rsp, 16
+    lea rdi, [str_json_t]
+    xor eax, eax
+    call printf wrt ..plt
+    lea rdi, [h_t]
+    call print_json_series
+    lea rdi, [str_json_verd]
+    xor eax, eax
+    call printf wrt ..plt
+    lea rdi, [h_verd]
+    call print_json_series
+    lea rdi, [str_json_z]
+    xor eax, eax
+    call printf wrt ..plt
+    lea rdi, [h_z]
+    call print_json_series
+    lea rdi, [str_json_p]
+    xor eax, eax
+    call printf wrt ..plt
+    lea rdi, [h_p]
+    call print_json_series
+    lea rdi, [str_json_ps]
+    xor eax, eax
+    call printf wrt ..plt
+    lea rdi, [h_ps]
+    call print_json_series
+    lea rdi, [str_json_fim]
+    call puts wrt ..plt
+    xor eax, eax
+    jmp .fim
+.erro:
+    call erro_param
+.fim:
+    pop r12
+    pop rbx
+    pop rbp
+    ret
+
+section .rodata
+pagina_html:
+db `<!DOCTYPE html>`, 10
+db `<html lang="pt-BR"><head><meta charset="utf-8">`, 10
+db `<meta name="viewport" content="width=device-width, initial-scale=1">`, 10
+db `<title>ARA 369 — O estado, estimado</title>`, 10
+db `<style>`, 10
+db `body{background:#0b0f0b;color:#c8e6c9;font-family:"Courier New",monospace;margin:0;padding:24px}`, 10
+db `.painel{max-width:900px;margin:0 auto;background:#111711;border:3px solid #2e3b2e;padding:20px 24px 24px}`, 10
+db `.parafuso{color:#5a6b5a;font-size:18px}`, 10
+db `.topo{display:flex;justify-content:space-between;align-items:flex-start;border-bottom:1px solid #2e3b2e;padding-bottom:10px}`, 10
+db `h1{font-size:26px;letter-spacing:3px;margin:0;color:#8aff80;font-weight:normal}`, 10
+db `.slogan{color:#ffb000;letter-spacing:2px;margin-top:4px}`, 10
+db `.placa{border:1px solid #5a6b5a;padding:6px 10px;font-size:12px;color:#9db89d;text-align:right}`, 10
+db `.tela{background:#04140a;border:6px solid #1c261c;margin:18px 0 6px;padding:8px}`, 10
+db `canvas{display:block;width:100%;height:auto}`, 10
+db `.rotulos{display:flex;gap:22px;font-size:12px;margin:8px 2px 0;flex-wrap:wrap}`, 10
+db `.verde{color:#39d353}.ambar{color:#ffb000}.palido{color:#e8ffe8}.cinza{color:#9db89d}`, 10
+db `.fileira{display:flex;gap:18px;flex-wrap:wrap;margin-top:18px}`, 10
+db `.modulo{border:1px solid #2e3b2e;padding:12px 14px;flex:1;min-width:240px;background:#0e130e}`, 10
+db `.modulo h2{font-size:13px;letter-spacing:2px;color:#8aff80;margin:0 0 10px;font-weight:normal}`, 10
+db `label{font-size:12px;color:#9db89d;display:block;margin:6px 0 2px}`, 10
+db `input{background:#04140a;color:#8aff80;border:1px solid #2e7d3b;font-family:inherit;padding:5px 7px;width:110px}`, 10
+db `button{background:#1c261c;color:#8aff80;border:1px solid #2e7d3b;font-family:inherit;padding:6px 14px;cursor:pointer;margin-top:10px;letter-spacing:1px}`, 10
+db `button:hover{background:#243324}`, 10
+db `.leitura{font-size:13px;line-height:1.7;white-space:pre-wrap;word-break:break-word}`, 10
+db `.botoes{display:flex;gap:26px;align-items:center;margin-top:16px;border-top:1px solid #2e3b2e;padding-top:14px}`, 10
+db `.botao{width:44px;height:44px;border-radius:50%;background:#1c261c;border:2px solid #5a6b5a;position:relative}`, 10
+db `.botao:after{content:"";position:absolute;left:50%;top:3px;width:2px;height:14px;background:#8aff80}`, 10
+db `.legenda-botao{font-size:10px;color:#9db89d;text-align:center;margin-top:4px;letter-spacing:1px}`, 10
+db `.rodape{font-size:11px;color:#5a6b5a;margin-top:16px;line-height:1.6}`, 10
+db `a{color:#8aff80}`, 10
+db `</style></head><body>`, 10
+db `<div class="painel">`, 10
+db `<div class="topo"><div><h1>ARA 369</h1><div class="slogan">O ESTADO, ESTIMADO</div></div>`, 10
+db `<div class="placa">FILTRO DE KALMAN<br>ASSEMBLY x86-64 · NASM<br>allyxzs</div></div>`, 10
+db `<div class="tela"><canvas id="tela" width="820" height="400"></canvas></div>`, 10
+db `<div class="rotulos"><span class="ambar">— verdade</span><span class="verde">— filtrado</span><span class="palido">- - suavizado RTS</span><span class="cinza">· medidas</span><span class="cinza">CH1 · rastreio CV, dt=0,5 s</span></div>`, 10
+db `<div class="fileira">`, 10
+db `<div class="modulo"><h2>LEITURAS DO CENÁRIO CV</h2><div class="leitura" id="resumo">carregando…</div></div>`, 10
+db `<div class="modulo"><h2>UM PASSO 1D</h2>`, 10
+db `<label>x (estimativa)</label><input id="px" value="0"> <label>P (variância)</label><input id="pP" value="1">`, 10
+db `<label>q (ruído do processo)</label><input id="pq" value="0.01"> <label>z (medida)</label><input id="pz" value="2">`, 10
+db `<label>r (ruído da medida)</label><input id="pr" value="1"><br><button id="btnPasso">EXECUTAR PASSO</button>`, 10
+db `<div class="leitura" id="saidaPasso"></div></div>`, 10
+db `<div class="modulo"><h2>REGIME ESTACIONÁRIO (RICCATI)</h2>`, 10
+db `<label>q</label><input id="rq" value="0.01"> <label>r</label><input id="rr" value="1"><br>`, 10
+db `<button id="btnRiccati">CALCULAR GANHO</button><div class="leitura" id="saidaRiccati"></div></div>`, 10
+db `</div>`, 10
+db `<div class="botoes"><div><div class="botao"></div><div class="legenda-botao">GANHO K</div></div>`, 10
+db `<div><div class="botao"></div><div class="legenda-botao">PROCESSO q</div></div>`, 10
+db `<div><div class="botao"></div><div class="legenda-botao">MEDIDA r</div></div>`, 10
+db `<div><div class="botao"></div><div class="legenda-botao">BASE DE TEMPO</div></div></div>`, 10
+db `<div class="rodape">Núcleo matemático em Assembly x86-64 (SSE, forma de Joseph, suavizador RTS, LCG determinístico). Esta página e os números vêm do binário; o Python só despacha HTTP em 127.0.0.1:3690. API: <a href="/api/resumo">/api/resumo</a> · <a href="/api/cv">/api/cv</a> · <a href="/api/simula">/api/simula</a> · /api/passo?x=0&amp;P=1&amp;q=0&amp;z=2&amp;r=1 · /api/riccati?q=0.01&amp;r=1</div>`, 10
+db `</div>`, 10
+db `<script>`, 10
+db `function desenha(d){var c=document.getElementById("tela"),g=c.getContext("2d");`, 10
+db `g.fillStyle="#04140a";g.fillRect(0,0,820,400);g.strokeStyle="#14401f";g.lineWidth=1;`, 10
+db `for(var i=0;i<=10;i++){g.beginPath();g.moveTo(60+i*72,20);g.lineTo(60+i*72,370);g.stroke();`, 10
+db `g.beginPath();g.moveTo(60,20+i*35);g.lineTo(780,20+i*35);g.stroke();}`, 10
+db `g.strokeStyle="#2e7d3b";g.lineWidth=2;g.strokeRect(60,20,720,350);`, 10
+db `function X(t){return 60+t*24;} function Y(p){return 370-p*(350/48);}`, 10
+db `g.fillStyle="rgba(200,230,201,0.55)";for(var i=0;i<d.t.length;i++){g.beginPath();g.arc(X(d.t[i]),Y(d.medidas[i]),2.4,0,7);g.fill();}`, 10
+db `function linha(serie,cor,largura,tracejado){g.strokeStyle=cor;g.lineWidth=largura;g.setLineDash(tracejado||[]);g.beginPath();`, 10
+db `for(var i=0;i<d.t.length;i++){var x=X(d.t[i]),y=Y(serie[i]);if(i===0)g.moveTo(x,y);else g.lineTo(x,y);}g.stroke();g.setLineDash([]);}`, 10
+db `linha(d.verdade,"#ffb000",2);linha(d.filtrado,"#39d353",2.5);linha(d.suavizado,"#e8ffe8",1.6,[5,3]);`, 10
+db `g.fillStyle="#5da864";g.font="12px monospace";g.fillText("posição",8,34);g.fillText("tempo (s)",700,392);}`, 10
+db `fetch("/api/cv").then(function(r){return r.json();}).then(desenha);`, 10
+db `fetch("/api/resumo").then(function(r){return r.json();}).then(function(d){`, 10
+db `document.getElementById("resumo").textContent=`, 10
+db `"RMSE medidas    "+d.cv.rmse_medidas.toFixed(6)+"\nRMSE filtrado   "+d.cv.rmse_filtrado.toFixed(6)+`, 10
+db `"\nRMSE suavizado  "+d.cv.rmse_suavizado.toFixed(6)+"\nNIS médio       "+d.cv.nis_medio.toFixed(6)+`, 10
+db `"\nvelocidade est. "+d.cv.velocidade_final.toFixed(6)+" (verdade 1.5)"+`, 10
+db `"\nK estacionário  "+d.riccati_q001_r1.K.toFixed(10)+" (q=0.01, r=1)";});`, 10
+db `document.getElementById("btnPasso").onclick=function(){var q="/api/passo?x="+px.value+"&P="+pP.value+"&q="+pq.value+"&z="+pz.value+"&r="+pr.value;`, 10
+db `fetch(q).then(function(r){return r.json();}).then(function(d){saidaPasso.textContent=d.erro?("erro: "+d.erro):`, 10
+db `("K="+d.K.toFixed(6)+"  x="+d.x.toFixed(6)+"  P="+d.P.toFixed(6)+"\ninovação="+d.inovação.toFixed(6)+"  NIS="+d.NIS.toFixed(6));});};`, 10
+db `document.getElementById("btnRiccati").onclick=function(){var q="/api/riccati?q="+rq.value+"&r="+rr.value;`, 10
+db `fetch(q).then(function(r){return r.json();}).then(function(d){saidaRiccati.textContent=d.erro?("erro: "+d.erro):`, 10
+db `("P-="+d.P_prior.toFixed(10)+"\nK ="+d.K.toFixed(10)+"\nP ="+d.P.toFixed(10));});};`, 10
+db `</script></body></html>`, 0
+
+section .text
+cmd_pagina:
+    push rbp
+    mov rbp, rsp
+    lea rdi, [pagina_html]
+    call puts wrt ..plt
+    xor eax, eax
+    pop rbp
+    ret
+
+section .rodata
+e_u1: dq 0.6159433527
+e_u2: dq 0.7518510628
+e_u3: dq 0.7207385022
+e_g1: dq 1.590959
+e_gmedia: dq 0.006519
+e_gvar: dq 0.996761
+e_2_3: dq 0.6666666666666666
+e_1_3: dq 0.3333333333333333
+e_4_3: dq 1.3333333333333333
+e_1_11: dq 0.09090909090909091
+e_seq_x: dq 1.022940
+e_seq_P: dq 0.046954
+e_seq_K: dq 0.187817
+e_phi: dq 1.6180339887
+e_phi_inv: dq 0.6180339887
+e_ric_Pp: dq 0.1051249220
+e_ric_K: dq 0.0951249220
+e_ric_K2: dq 0.4633249581
+e_cv_rmse_b: dq 0.539432
+e_cv_rmse_f: dq 0.277874
+e_cv_rmse_s: dq 0.145036
+e_cv_nis: dq 1.084486
+e_cv_inov: dq 0.074084
+e_cv_v: dq 1.580708
+e_cv_p: dq 45.164559
+e_cv_K0: dq 0.376107
+e_cv_K1: dq 0.176620
+e_cv_P00: dq 0.094027
+e_cv_P11: dq 0.046987
+e_cv_det: dq 0.002468
+e_ps00: dq 0.081014
+e_pf00: dq 0.208355
+e_vs0: dq 1.387380
+e_sim_x: dq 3.074633
+e_sim_P: dq 0.015319
