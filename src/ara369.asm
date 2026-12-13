@@ -1358,3 +1358,343 @@ cmd_riccati:
     movsd [r_q], xmm0
     comisd xmm0, [c_0]
     jb .erro
+    mov edi, 3
+    call arg_double
+    cmp qword [parse_ok], 0
+    je .erro
+    movsd [r_r], xmm0
+    comisd xmm0, [c_0]
+    jbe .erro
+    call riccati_calc
+    ; iteração de conferência: 2000 passos desde P=10, z=x (só P importa)
+    xorps xmm0, xmm0
+    movsd [k_x], xmm0
+    movsd [k_z], xmm0
+    movsd xmm0, [r_q]
+    movsd [k_q], xmm0
+    movsd xmm0, [r_r]
+    movsd [k_r], xmm0
+    mov rax, 0x4024000000000000   ; 10.0
+    mov [k_P], rax
+    mov ebx, 2000
+.iter:
+    call passo1d
+    dec ebx
+    jnz .iter
+    lea rdi, [fmt_ric1]
+    movsd xmm0, [r_q]
+    movsd xmm1, [r_r]
+    mov eax, 2
+    call printf wrt ..plt
+    lea rdi, [fmt_ric2]
+    movsd xmm0, [r_Pprior]
+    mov eax, 1
+    call printf wrt ..plt
+    lea rdi, [fmt_ric3]
+    movsd xmm0, [r_K]
+    mov eax, 1
+    call printf wrt ..plt
+    lea rdi, [fmt_ric4]
+    movsd xmm0, [r_Ppost]
+    mov eax, 1
+    call printf wrt ..plt
+    lea rdi, [fmt_ric5]
+    movsd xmm0, [k_P]
+    movsd xmm1, [k_K]
+    mov eax, 2
+    call printf wrt ..plt
+    xor eax, eax
+    jmp .fim
+.erro:
+    call erro_param
+.fim:
+    pop r12
+    pop rbx
+    pop rbp
+    ret
+
+print_simula_resumo:
+    push rbp
+    mov rbp, rsp
+    lea rdi, [fmt_sim2]
+    movsd xmm0, [k_x]
+    movsd xmm1, [k_P]
+    movsd xmm2, [k_K]
+    mov eax, 3
+    call printf wrt ..plt
+    lea rdi, [fmt_sim3]
+    movsd xmm0, [st1_rmse_bruto]
+    movsd xmm1, [st1_rmse_filt]
+    mov eax, 2
+    call printf wrt ..plt
+    lea rdi, [fmt_sim4]
+    movsd xmm0, [st1_nis_medio]
+    movsd xmm1, [st1_inov_media]
+    mov eax, 2
+    call printf wrt ..plt
+    pop rbp
+    ret
+
+cmd_simula:
+    push rbp
+    mov rbp, rsp
+    push rbx
+    push r12
+    mov edi, 200
+    mov esi, 42
+    call ler_n_seed
+    test eax, eax
+    jnz .fim
+    call run_simula1d
+    lea rdi, [fmt_sim1]
+    mov rsi, [sim_n]
+    mov rdx, [sim_seed]
+    xor eax, eax
+    call printf wrt ..plt
+    call print_simula_resumo
+    xor eax, eax
+.fim:
+    pop r12
+    pop rbx
+    pop rbp
+    ret
+
+print_cv_resumo:
+    push rbp
+    mov rbp, rsp
+    push rbx
+    push r12
+    mov rbx, [sim_n]
+    dec rbx
+    lea rdi, [fmt_cv_fim1]
+    movsd xmm0, [cv_p]
+    lea rax, [h_verd]
+    movsd xmm1, [rax+rbx*8]
+    movsd xmm2, [cv_v]
+    mov eax, 3
+    call printf wrt ..plt
+    lea rdi, [fmt_cv_fim2]
+    movsd xmm0, [cv_P00]
+    movsd xmm1, [cv_P01]
+    movsd xmm2, [cv_P10]
+    movsd xmm3, [cv_P11]
+    movsd xmm4, [cv_K0]
+    movsd xmm5, [cv_K1]
+    mov eax, 6
+    call printf wrt ..plt
+    lea rdi, [fmt_cv_fim3]
+    movsd xmm0, [st_rmse_bruto]
+    movsd xmm1, [st_rmse_filt]
+    movsd xmm2, [st_rmse_suav]
+    mov eax, 3
+    call printf wrt ..plt
+    lea rdi, [fmt_cv_fim4]
+    movsd xmm0, [st_nis_medio]
+    movsd xmm1, [st_inov_media]
+    mov eax, 2
+    call printf wrt ..plt
+    pop r12
+    pop rbx
+    pop rbp
+    ret
+
+cmd_cv:
+    push rbp
+    mov rbp, rsp
+    push rbx
+    push r12
+    mov edi, 60
+    mov esi, 369
+    call ler_n_seed
+    test eax, eax
+    jnz .fim
+    call run_cv
+    lea rdi, [fmt_cv1]
+    mov rsi, [sim_n]
+    mov rdx, [sim_seed]
+    xor eax, eax
+    call printf wrt ..plt
+    lea rdi, [fmt_cv_col]
+    xor eax, eax
+    call printf wrt ..plt
+    xor ebx, ebx
+.loop:
+    cmp rbx, [sim_n]
+    jae .fim_loop
+    ; imprime todos se n<=70; senão de 10 em 10 e o último
+    cmp qword [sim_n], 70
+    jbe .imprime
+    lea rax, [rbx+1]
+    cmp rax, [sim_n]
+    je .imprime
+    mov rax, rbx
+    xor edx, edx
+    mov ecx, 10
+    div rcx
+    test rdx, rdx
+    jnz .proximo
+.imprime:
+    ; NIS = (z-pp)^2/(Pp00+r)
+    lea rax, [h_z]
+    movsd xmm6, [rax+rbx*8]
+    lea rax, [h_pp]
+    subsd xmm6, [rax+rbx*8]
+    mulsd xmm6, xmm6
+    lea rax, [h_Pp00]
+    movsd xmm7, [rax+rbx*8]
+    addsd xmm7, [c_r_cv]
+    divsd xmm6, xmm7
+    movsd [tmp_f], xmm6
+    ; K0/K1 do passo: Pp00/S e Pp10/S
+    lea rax, [h_Pp00]
+    movsd xmm4, [rax+rbx*8]
+    divsd xmm4, xmm7
+    lea rax, [h_Pp10]
+    movsd xmm5, [rax+rbx*8]
+    divsd xmm5, xmm7
+    lea rdi, [fmt_cv_row]
+    lea rsi, [rbx+1]
+    lea rax, [h_t]
+    movsd xmm0, [rax+rbx*8]
+    lea rax, [h_verd]
+    movsd xmm1, [rax+rbx*8]
+    lea rax, [h_z]
+    movsd xmm2, [rax+rbx*8]
+    lea rax, [h_p]
+    movsd xmm3, [rax+rbx*8]
+    ; xmm4=K0 já; velocidade vai em xmm? ordem do formato:
+    ; k, t, verdade, z, posição, velocidade, K0, K1, NIS
+    movsd xmm6, xmm5           ; K1 temporário
+    lea rax, [h_v]
+    movsd xmm5, [rax+rbx*8]    ; velocidade
+    movsd xmm7, xmm6           ; K1
+    movsd xmm6, xmm4           ; K0
+    movsd xmm4, xmm5           ; velocidade -> 5º double
+    movsd xmm5, xmm6           ; K0 -> 6º
+    movsd xmm6, xmm7           ; K1 -> 7º
+    movsd xmm7, [tmp_f]        ; NIS -> 8º
+    mov eax, 8
+    call printf wrt ..plt
+.proximo:
+    inc rbx
+    jmp .loop
+.fim_loop:
+    call print_cv_resumo
+    xor eax, eax
+.fim:
+    pop r12
+    pop rbx
+    pop rbp
+    ret
+
+cmd_suaviza:
+    push rbp
+    mov rbp, rsp
+    push rbx
+    push r12
+    mov edi, 60
+    mov esi, 369
+    call ler_n_seed
+    test eax, eax
+    jnz .fim
+    call run_cv
+    lea rdi, [fmt_suav1]
+    mov rsi, [sim_n]
+    mov rdx, [sim_seed]
+    xor eax, eax
+    call printf wrt ..plt
+    lea rdi, [fmt_suav_col]
+    xor eax, eax
+    call printf wrt ..plt
+    xor ebx, ebx
+.loop:
+    cmp rbx, [sim_n]
+    jae .fim_loop
+    cmp rbx, 5
+    jb .imprime
+    lea rax, [rbx+1]
+    cmp rax, [sim_n]
+    jne .proximo
+.imprime:
+    lea rdi, [fmt_suav_row]
+    lea rsi, [rbx+1]
+    lea rax, [h_verd]
+    movsd xmm0, [rax+rbx*8]
+    lea rax, [h_p]
+    movsd xmm1, [rax+rbx*8]
+    lea rax, [h_ps]
+    movsd xmm2, [rax+rbx*8]
+    lea rax, [h_v]
+    movsd xmm3, [rax+rbx*8]
+    lea rax, [h_vs]
+    movsd xmm4, [rax+rbx*8]
+    lea rax, [h_P00]
+    movsd xmm5, [rax+rbx*8]
+    lea rax, [h_Ps00]
+    movsd xmm6, [rax+rbx*8]
+    mov eax, 7
+    call printf wrt ..plt
+.proximo:
+    inc rbx
+    jmp .loop
+.fim_loop:
+    lea rdi, [fmt_suav_fim]
+    movsd xmm0, [st_rmse_filt]
+    movsd xmm1, [st_rmse_suav]
+    mov eax, 2
+    call printf wrt ..plt
+    xor eax, eax
+.fim:
+    pop r12
+    pop rbx
+    pop rbp
+    ret
+
+cmd_demo:
+    push rbp
+    mov rbp, rsp
+    push rbx
+    push r12
+    lea rdi, [str_demo1]
+    call puts wrt ..plt
+    lea rdi, [str_demo2]
+    call puts wrt ..plt
+    lea rdi, [str_demo3]
+    call puts wrt ..plt
+    lea rdi, [str_demo4]
+    call puts wrt ..plt
+    lea rdi, [str_demo5]
+    call puts wrt ..plt
+    xorps xmm0, xmm0
+    movsd [k_x], xmm0
+    movsd [k_q], xmm0
+    movsd xmm0, [c_1]
+    movsd [k_P], xmm0
+    movsd [k_r], xmm0
+    movsd xmm0, [c_2]
+    movsd [k_z], xmm0
+    call passo1d
+    lea rdi, [fmt_passo3]
+    movsd xmm0, [k_y]
+    movsd xmm1, [k_S]
+    movsd xmm2, [k_nis]
+    mov eax, 3
+    call printf wrt ..plt
+    lea rdi, [fmt_passo4]
+    movsd xmm0, [k_K]
+    mov eax, 1
+    call printf wrt ..plt
+    lea rdi, [fmt_passo5]
+    movsd xmm0, [k_x]
+    movsd xmm1, [k_P]
+    mov eax, 2
+    call printf wrt ..plt
+    lea rdi, [str_demo6]
+    call puts wrt ..plt
+    movsd xmm0, [tol_1e2]
+    movsd [k_q], xmm0
+    movsd xmm0, [c_0p25]
+    movsd [k_r], xmm0
+    call sequência_table
+    lea rdi, [str_demo7]
+    call puts wrt ..plt
